@@ -1,0 +1,3564 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Estudio 3D — Modelos de Edificios y Casas</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232563eb' stroke-width='2'%3E%3Cpath d='M12 2L2 7l10 5 10-5-10-5z'/%3E%3Cpath d='M2 17l10 5 10-5'/%3E%3Cpath d='M2 12l10 5 10-5'/%3E%3C/svg%3E" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      max-height: 100vh;
+      overflow: hidden;
+    }
+    canvas#viewport {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    canvas#viewport:active { cursor: grabbing; }
+    .thin-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .thin-scroll::-webkit-scrollbar-track { background: transparent; }
+    .thin-scroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted-foreground) 35%, transparent); border-radius: 999px; }
+    .thin-scroll::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted-foreground) 55%, transparent); }
+    .range-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 5px;
+      border-radius: 999px;
+      background: color-mix(in srgb, currentColor 20%, transparent);
+      outline: none;
+    }
+    .range-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      background: var(--primary, #2563eb);
+      cursor: pointer;
+      border: 2px solid var(--card, #ffffff);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.32);
+    }
+    .range-slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      background: var(--primary, #2563eb);
+      cursor: pointer;
+      border: 2px solid var(--card, #ffffff);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.32);
+    }
+    .glass-chip {
+      background: var(--card, rgba(255,255,255,0.88));
+      background: color-mix(in srgb, var(--card, #ffffff) 88%, transparent);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    @media (max-width: 1023px) {
+      .app-shell {
+        height: auto;
+        min-height: 100vh;
+        max-height: none;
+        overflow-y: auto;
+      }
+      html, body {
+        overflow: auto;
+        height: auto;
+      }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] text-sm">
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="shrink-0 flex items-center justify-between gap-3 px-4 py-2.5 bg-[var(--card)] border-b border-[var(--border)]">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center shrink-0">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+            <path d="M2 17l10 5 10-5"/>
+            <path d="M2 12l10 5 10-5"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm font-semibold leading-tight truncate">Estudio 3D de Arquitectura</h1>
+          <p class="text-xs text-[var(--muted-foreground)] truncate hidden sm:block">Modelos procedurales de edificios y casas · WebGL en tiempo real</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-export-glb" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer" title="Descargar modelo 3D glTF 2.0 binario con materiales PBR">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>.GLB</span>
+        </button>
+        <button id="btn-export-obj" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 transition cursor-pointer" title="Descargar paquete ZIP con archivos .OBJ y .MTL">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+          <span class="hidden sm:inline">OBJ + MTL</span>
+          <span class="sm:hidden">.OBJ</span>
+        </button>
+        <button id="btn-export-png" class="inline-flex items-center justify-center p-1.5 rounded-md text-xs bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 transition cursor-pointer" title="Guardar captura PNG del visor">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        </button>
+        <button id="btn-toggle-panel" class="hidden lg:inline-flex items-center justify-center p-1.5 rounded-md text-xs bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 transition cursor-pointer" title="Mostrar u ocultar panel de propiedades">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+      <!-- Left Gallery Sidebar (Desktop) -->
+      <aside class="hidden lg:flex lg:flex-col w-64 shrink-0 bg-[var(--card)] border-r border-[var(--border)] min-h-0">
+        <div class="px-3 py-2.5 border-b border-[var(--border)]">
+          <span class="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wider">Catálogo 3D</span>
+        </div>
+        <div id="desktop-model-list" class="flex-1 overflow-y-auto thin-scroll p-2 space-y-3"></div>
+        <div class="p-3 border-t border-[var(--border)] text-xs text-[var(--muted-foreground)] space-y-1">
+          <div class="flex justify-between"><span>Rotar</span><span class="font-mono">Arrastrar</span></div>
+          <div class="flex justify-between"><span>Mover vista</span><span class="font-mono">Shift + Arrastrar</span></div>
+          <div class="flex justify-between"><span>Zoom</span><span class="font-mono">Rueda / Pellizco</span></div>
+          <div class="flex justify-between"><span>Restablecer</span><span class="font-mono">Doble clic</span></div>
+        </div>
+      </aside>
+
+      <!-- Center 3D Viewport -->
+      <main class="relative flex-1 min-w-0 h-[52vh] min-h-[330px] lg:h-auto lg:min-h-0 bg-[var(--background)] overflow-hidden">
+        <canvas id="viewport"></canvas>
+
+        <!-- Active Model Badge (Top Left) -->
+        <div class="pointer-events-none absolute top-3 left-3 flex flex-col gap-1 max-w-[65%]">
+          <div class="glass-chip border border-[var(--border)] rounded-lg px-3 py-1.5 shadow-sm">
+            <div class="flex items-center gap-2">
+              <span id="hud-category" class="text-xs font-medium text-[var(--primary)]">Casa</span>
+              <span class="text-[var(--muted-foreground)]">·</span>
+              <span id="hud-name" class="text-xs font-semibold truncate">Casa Moderna</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--muted-foreground)] font-mono tabular-nums mt-0.5">
+              <span id="hud-dims">18.0 × 15.0 × 7.6 m</span>
+              <span class="hidden sm:inline opacity-60">·</span>
+              <span class="hidden sm:inline"><span id="hud-tris">0</span> tris</span>
+              <span class="hidden sm:inline opacity-60">·</span>
+              <span class="hidden sm:inline"><span id="hud-verts">0</span> verts</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Renderer Mode / Engine Pill (Top Right) -->
+        <div class="absolute top-3 right-3 flex items-center gap-1.5">
+          <button id="btn-autorotate" class="glass-chip border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-xs font-medium hover:opacity-90 transition cursor-pointer flex items-center gap-1.5" title="Alternar rotación automática">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+            <span class="hidden sm:inline">Girar</span>
+          </button>
+          <span id="engine-badge" class="glass-chip border border-[var(--border)] rounded-lg px-2 py-1.5 text-xs font-mono text-[var(--muted-foreground)]">WebGL</span>
+        </div>
+
+        <!-- Camera Presets (Bottom Center) -->
+        <div class="absolute bottom-3 left-1/2 -translate-x-1/2 max-w-[95%] overflow-x-auto thin-scroll">
+          <div id="camera-presets" class="glass-chip border border-[var(--border)] rounded-full p-1 flex items-center gap-0.5 shadow-sm whitespace-nowrap">
+            <button data-cam="iso" class="px-2.5 py-1 rounded-full text-xs font-medium transition cursor-pointer">Isométrica</button>
+            <button data-cam="front" class="px-2.5 py-1 rounded-full text-xs font-medium transition cursor-pointer">Frontal</button>
+            <button data-cam="corner" class="px-2.5 py-1 rounded-full text-xs font-medium transition cursor-pointer">Esquina</button>
+            <button data-cam="top" class="px-2.5 py-1 rounded-full text-xs font-medium transition cursor-pointer">Planta</button>
+            <button data-cam="street" class="px-2.5 py-1 rounded-full text-xs font-medium transition cursor-pointer">Calle</button>
+          </div>
+        </div>
+
+        <!-- Toast feedback -->
+        <div id="toast" class="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 opacity-0 transition-opacity duration-200 glass-chip border border-[var(--border)] rounded-full px-3.5 py-1.5 text-xs font-medium shadow-md"></div>
+      </main>
+
+      <!-- Mobile Horizontal Model Strip -->
+      <div class="lg:hidden bg-[var(--card)] border-y border-[var(--border)] px-3 py-2 overflow-x-auto thin-scroll">
+        <div id="mobile-model-list" class="flex items-center gap-2 whitespace-nowrap"></div>
+      </div>
+
+      <!-- Right Inspector Panel -->
+      <aside id="inspector-panel" class="w-full lg:w-72 shrink-0 bg-[var(--card)] lg:border-l border-[var(--border)] flex flex-col min-h-0">
+        <!-- Mobile Section Tabs -->
+        <div class="flex lg:hidden border-b border-[var(--border)] px-2 pt-1.5 gap-1">
+          <button data-tab="design" class="mob-tab flex-1 py-2 text-xs font-medium border-b-2 border-[var(--primary)] text-[var(--foreground)] cursor-pointer">Diseño</button>
+          <button data-tab="scene" class="mob-tab flex-1 py-2 text-xs font-medium border-b-2 border-transparent text-[var(--muted-foreground)] cursor-pointer">Escena</button>
+          <button data-tab="info" class="mob-tab flex-1 py-2 text-xs font-medium border-b-2 border-transparent text-[var(--muted-foreground)] cursor-pointer">Ficha</button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto thin-scroll p-4 space-y-5">
+          <!-- Design Section -->
+          <section data-section="design" class="space-y-4">
+            <div class="hidden lg:flex items-center justify-between">
+              <h2 class="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wider">Personalización</h2>
+              <button id="btn-randomize" class="text-xs text-[var(--primary)] hover:underline cursor-pointer">Variación</button>
+            </div>
+
+            <!-- Floors / Height -->
+            <div id="control-floors-wrap" class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <label for="slider-floors" class="text-[var(--muted-foreground)] font-medium" id="label-floors">Niveles / Pisos</label>
+                <span id="val-floors" class="font-mono tabular-nums font-semibold">2 pisos</span>
+              </div>
+              <input id="slider-floors" type="range" min="1" max="3" step="1" value="2" class="range-slider w-full" />
+            </div>
+
+            <!-- Scale / Width -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <label for="slider-proportion" class="text-[var(--muted-foreground)] font-medium">Ancho / Proporción</label>
+                <span id="val-proportion" class="font-mono tabular-nums font-semibold">100%</span>
+              </div>
+              <input id="slider-proportion" type="range" min="80" max="125" step="5" value="100" class="range-slider w-full" />
+            </div>
+
+            <!-- Facade Palette -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-[var(--muted-foreground)] font-medium">Paleta de fachada</span>
+                <span id="val-palette" class="text-xs font-medium">Natural</span>
+              </div>
+              <div id="palette-swatches" class="grid grid-cols-5 gap-2"></div>
+            </div>
+
+            <!-- Detail toggles -->
+            <div class="space-y-2 pt-1">
+              <label class="flex items-center justify-between text-xs cursor-pointer select-none">
+                <span class="text-[var(--foreground)]">Entorno (árboles, base y vía)</span>
+                <input id="chk-env" type="checkbox" checked class="accent-[var(--primary)] w-4 h-4 cursor-pointer" />
+              </label>
+              <label class="flex items-center justify-between text-xs cursor-pointer select-none">
+                <span class="text-[var(--foreground)]">Líneas arquitectónicas</span>
+                <input id="chk-edges" type="checkbox" checked class="accent-[var(--primary)] w-4 h-4 cursor-pointer" />
+              </label>
+              <label class="flex items-center justify-between text-xs cursor-pointer select-none">
+                <span class="text-[var(--foreground)]">Sombras en tiempo real</span>
+                <input id="chk-shadows" type="checkbox" checked class="accent-[var(--primary)] w-4 h-4 cursor-pointer" />
+              </label>
+            </div>
+          </section>
+
+          <hr class="hidden lg:block border-[var(--border)]" />
+
+          <!-- Scene & Rendering Section -->
+          <section data-section="scene" class="hidden lg:block space-y-4">
+            <h2 class="hidden lg:block text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wider">Iluminación y estilo</h2>
+
+            <!-- Time of day -->
+            <div class="space-y-1.5">
+              <span class="text-xs text-[var(--muted-foreground)] font-medium block">Hora del día</span>
+              <div id="lighting-modes" class="grid grid-cols-2 gap-1.5">
+                <button data-light="day" class="px-2.5 py-1.5 rounded-md text-xs font-medium border transition cursor-pointer">Día claro</button>
+                <button data-light="sunset" class="px-2.5 py-1.5 rounded-md text-xs font-medium border transition cursor-pointer">Atardecer</button>
+                <button data-light="night" class="px-2.5 py-1.5 rounded-md text-xs font-medium border transition cursor-pointer">Noche</button>
+                <button data-light="studio" class="px-2.5 py-1.5 rounded-md text-xs font-medium border transition cursor-pointer">Estudio</button>
+              </div>
+            </div>
+
+            <!-- Render style -->
+            <div class="space-y-1.5">
+              <span class="text-xs text-[var(--muted-foreground)] font-medium block">Estilo visual</span>
+              <div id="render-modes" class="grid grid-cols-2 gap-1.5">
+                <button data-mode="solid" class="px-2.5 py-1.5 rounded-md text-xs font-medium border transition cursor-pointer">Sólido</button>
+                <button data-mode="clay" class="px-2.5 py-1.5 rounded-md text-xs font-medium border transition cursor-pointer">Maqueta</button>
+                <button data-mode="wire" class="px-2.5 py-1.5 rounded-md text-xs font-medium border transition cursor-pointer">Alambre</button>
+                <button data-mode="blueprint" class="px-2.5 py-1.5 rounded-md text-xs font-medium border transition cursor-pointer">Plano azul</button>
+              </div>
+            </div>
+
+            <!-- Sun azimuth -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <label for="slider-sun" class="text-[var(--muted-foreground)] font-medium">Ángulo solar</label>
+                <span id="val-sun" class="font-mono tabular-nums">42°</span>
+              </div>
+              <input id="slider-sun" type="range" min="0" max="360" step="2" value="42" class="range-slider w-full" />
+            </div>
+          </section>
+
+          <hr class="hidden lg:block border-[var(--border)]" />
+
+          <!-- Model Specs Section -->
+          <section data-section="info" class="hidden lg:block space-y-3">
+            <h2 class="hidden lg:block text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wider">Ficha del modelo</h2>
+            <p id="info-desc" class="text-xs text-[var(--muted-foreground)] leading-relaxed"></p>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="p-2 rounded-md bg-[var(--background)] border border-[var(--border)]">
+                <div class="text-[var(--muted-foreground)]">Triángulos</div>
+                <div id="info-tris" class="font-mono tabular-nums font-semibold mt-0.5">0</div>
+              </div>
+              <div class="p-2 rounded-md bg-[var(--background)] border border-[var(--border)]">
+                <div class="text-[var(--muted-foreground)]">Materiales</div>
+                <div id="info-mats" class="font-mono tabular-nums font-semibold mt-0.5">0</div>
+              </div>
+              <div class="p-2 rounded-md bg-[var(--background)] border border-[var(--border)]">
+                <div class="text-[var(--muted-foreground)]">Planta</div>
+                <div id="info-footprint" class="font-mono tabular-nums font-semibold mt-0.5">0 × 0 m</div>
+              </div>
+              <div class="p-2 rounded-md bg-[var(--background)] border border-[var(--border)]">
+                <div class="text-[var(--muted-foreground)]">Altura total</div>
+                <div id="info-height" class="font-mono tabular-nums font-semibold mt-0.5">0 m</div>
+              </div>
+            </div>
+            <div class="space-y-1.5">
+              <span class="text-xs text-[var(--muted-foreground)] font-medium block">Materiales activos</span>
+              <div id="info-mat-list" class="flex flex-wrap gap-1.5"></div>
+            </div>
+            <div class="pt-1 flex flex-col gap-1.5">
+              <button id="btn-export-obj-single" class="w-full py-1.5 px-2.5 rounded-md text-xs font-medium bg-[var(--background)] border border-[var(--border)] hover:opacity-85 transition cursor-pointer text-left flex items-center justify-between">
+                <span>Exportar solo geometría (.OBJ)</span>
+                <span class="font-mono text-[var(--muted-foreground)]">ASCII</span>
+              </button>
+              <button id="btn-export-mtl-single" class="w-full py-1.5 px-2.5 rounded-md text-xs font-medium bg-[var(--background)] border border-[var(--border)] hover:opacity-85 transition cursor-pointer text-left flex items-center justify-between">
+                <span>Exportar materiales (.MTL)</span>
+                <span class="font-mono text-[var(--muted-foreground)]">ASCII</span>
+              </button>
+            </div>
+          </section>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. VECTOR & MATRIX MATH (Column-major WebGL matrices)
+  // =========================================================================
+  const V3 = {
+    sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+    add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
+    scale: (a, s) => [a[0] * s, a[1] * s, a[2] * s],
+    dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+    cross: (a, b) => [
+      a[1] * b[2] - a[2] * b[1],
+      a[2] * b[0] - a[0] * b[2],
+      a[0] * b[1] - a[1] * b[0],
+    ],
+    len: (a) => Math.hypot(a[0], a[1], a[2]),
+    norm: (a) => {
+      const l = Math.hypot(a[0], a[1], a[2]) || 1;
+      return [a[0] / l, a[1] / l, a[2] / l];
+    },
+    rotY: (p, rad) => {
+      const c = Math.cos(rad), s = Math.sin(rad);
+      return [p[0] * c + p[2] * s, p[1], -p[0] * s + p[2] * c];
+    },
+  };
+
+  const M4 = {
+    identity: () => new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]),
+    mul: (a, b) => {
+      const o = new Float32Array(16);
+      for (let c = 0; c < 4; c++) {
+        for (let r = 0; r < 4; r++) {
+          o[c * 4 + r] =
+            a[0 * 4 + r] * b[c * 4 + 0] +
+            a[1 * 4 + r] * b[c * 4 + 1] +
+            a[2 * 4 + r] * b[c * 4 + 2] +
+            a[3 * 4 + r] * b[c * 4 + 3];
+        }
+      }
+      return o;
+    },
+    perspective: (fovy, aspect, near, far) => {
+      const f = 1 / Math.tan(fovy * 0.5);
+      const nf = 1 / (near - far);
+      const o = new Float32Array(16);
+      o[0] = f / aspect;
+      o[5] = f;
+      o[10] = (far + near) * nf;
+      o[11] = -1;
+      o[14] = 2 * far * near * nf;
+      return o;
+    },
+    ortho: (l, r, b, t, n, f) => {
+      const o = new Float32Array(16);
+      o[0] = 2 / (r - l);
+      o[5] = 2 / (t - b);
+      o[10] = -2 / (f - n);
+      o[12] = -(r + l) / (r - l);
+      o[13] = -(t + b) / (t - b);
+      o[14] = -(f + n) / (f - n);
+      o[15] = 1;
+      return o;
+    },
+    lookAt: (eye, target, up) => {
+      const z = V3.norm(V3.sub(eye, target));
+      const x = V3.norm(V3.cross(up, z));
+      const y = V3.cross(z, x);
+      return new Float32Array([
+        x[0], y[0], z[0], 0,
+        x[1], y[1], z[1], 0,
+        x[2], y[2], z[2], 0,
+        -V3.dot(x, eye), -V3.dot(y, eye), -V3.dot(z, eye), 1,
+      ]);
+    },
+    transformPoint: (m, p) => {
+      const x = p[0], y = p[1], z = p[2];
+      const w = m[3] * x + m[7] * y + m[11] * z + m[15] || 1;
+      return [
+        (m[0] * x + m[4] * y + m[8] * z + m[12]) / w,
+        (m[1] * x + m[5] * y + m[9] * z + m[13]) / w,
+        (m[2] * x + m[6] * y + m[10] * z + m[14]) / w,
+      ];
+    },
+  };
+
+  function hexToRgb(hex) {
+    const n = parseInt(hex.replace('#', ''), 16);
+    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  }
+  function rgbToHex(rgb) {
+    return '#' + rgb.map(v => Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).padStart(2, '0')).join('');
+  }
+  function tint(rgb, f) {
+    return [
+      Math.max(0, Math.min(1, rgb[0] * f)),
+      Math.max(0, Math.min(1, rgb[1] * f)),
+      Math.max(0, Math.min(1, rgb[2] * f)),
+    ];
+  }
+  function mixRgb(a, b, t) {
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  }
+
+  // =========================================================================
+  // 2. CURATED ARCHITECTURAL PALETTES
+  // =========================================================================
+  const PALETTES = {
+    natural: {
+      label: 'Natural',
+      swatches: ['#efe9df', '#a66d43', '#49525a'],
+      wall: '#efe9df',
+      wallAlt: '#d7cec0',
+      wood: '#a66d43',
+      woodDark: '#6e4529',
+      roof: '#49525a',
+      tileRoof: '#b85c3e',
+      stone: '#b8b2a6',
+      trim: '#faf7f2',
+      metal: '#2f353b',
+      accent: '#2e6b62',
+      dome: '#5d9b8f',
+      brick: '#a5523d',
+    },
+    terracota: {
+      label: 'Terracota',
+      swatches: ['#f2dfce', '#bd5a3c', '#5b392c'],
+      wall: '#f2dfce',
+      wallAlt: '#dfbe9f',
+      wood: '#945334',
+      woodDark: '#5b392c',
+      roof: '#8c442f',
+      tileRoof: '#c75736',
+      stone: '#c2ad9a',
+      trim: '#fcf6ee',
+      metal: '#3c2e28',
+      accent: '#c75736',
+      dome: '#4d8277',
+      brick: '#b34d34',
+    },
+    piedra: {
+      label: 'Piedra',
+      swatches: ['#e4e6e8', '#8a9299', '#38414a'],
+      wall: '#e4e6e8',
+      wallAlt: '#c5cbd1',
+      wood: '#8f7d68',
+      woodDark: '#5e5041',
+      roof: '#3d4752',
+      tileRoof: '#6e6560',
+      stone: '#a8afb5',
+      trim: '#f5f6f7',
+      metal: '#293038',
+      accent: '#4a6b82',
+      dome: '#638a85',
+      brick: '#84655c',
+    },
+    costero: {
+      label: 'Costero',
+      swatches: ['#f4f7f9', '#3d7296', '#2c4252'],
+      wall: '#f4f7f9',
+      wallAlt: '#d4e2ec',
+      wood: '#9e8264',
+      woodDark: '#69533d',
+      roof: '#2e495e',
+      tileRoof: '#436e8c',
+      stone: '#b8c3cb',
+      trim: '#ffffff',
+      metal: '#243440',
+      accent: '#3d7296',
+      dome: '#51a0a8',
+      brick: '#6d7f91',
+    },
+    oscuro: {
+      label: 'Grafito',
+      swatches: ['#3d4248', '#b57b45', '#212529'],
+      wall: '#464c54',
+      wallAlt: '#32373d',
+      wood: '#b57b45',
+      woodDark: '#754b27',
+      roof: '#22262b',
+      tileRoof: '#5c4138',
+      stone: '#666d75',
+      trim: '#cfd4d9',
+      metal: '#181b1f',
+      accent: '#c48341',
+      dome: '#4d7f7a',
+      brick: '#6b473e',
+    },
+  };
+
+  function createMaterialLibrary(paletteKey) {
+    const p = PALETTES[paletteKey] || PALETTES.natural;
+    const mat = (name, label, hex, opts = {}) => ({
+      name,
+      label,
+      color: hexToRgb(hex),
+      alpha: opts.alpha ?? 1,
+      roughness: opts.roughness ?? 0.78,
+      metalness: opts.metalness ?? 0.04,
+      emissive: opts.emissive ? hexToRgb(opts.emissive) : [0, 0, 0],
+      emissiveStrength: opts.emissiveStrength ?? 0,
+      isGlass: !!opts.isGlass,
+      isWater: !!opts.isWater,
+      isGlow: !!opts.isGlow,
+      isFoliage: !!opts.isFoliage,
+      castShadow: opts.castShadow !== false,
+    });
+
+    return {
+      wall: mat('Muro_Principal', 'Muro', p.wall, { roughness: 0.85 }),
+      wallAlt: mat('Muro_Secundario', 'Revestimiento', p.wallAlt, { roughness: 0.82 }),
+      wood: mat('Madera_Cedro', 'Madera', p.wood, { roughness: 0.72 }),
+      woodDark: mat('Madera_Oscura', 'Madera oscura', p.woodDark, { roughness: 0.74 }),
+      roof: mat('Cubierta', 'Cubierta', p.roof, { roughness: 0.65, metalness: 0.15 }),
+      tileRoof: mat('Teja_Ceramica', 'Teja', p.tileRoof, { roughness: 0.76 }),
+      stone: mat('Piedra_Concreto', 'Piedra / Concreto', p.stone, { roughness: 0.88 }),
+      trim: mat('Moldura_Blanca', 'Moldura', p.trim, { roughness: 0.7 }),
+      metal: mat('Metal_Oscuro', 'Metal', p.metal, { roughness: 0.35, metalness: 0.78 }),
+      aluminum: mat('Aluminio', 'Aluminio', '#c8d0d6', { roughness: 0.28, metalness: 0.82 }),
+      gold: mat('Bronce_Dorado', 'Bronce', '#c9a24b', { roughness: 0.3, metalness: 0.85 }),
+      accent: mat('Acento', 'Acento', p.accent, { roughness: 0.62 }),
+      dome: mat('Cobre_Patina', 'Cobre patina', p.dome, { roughness: 0.42, metalness: 0.55 }),
+      brick: mat('Ladrillo', 'Ladrillo', p.brick, { roughness: 0.9 }),
+      glass: mat('Vidrio_Arquitectonico', 'Vidrio', '#6fa4bf', {
+        alpha: 0.76, roughness: 0.08, metalness: 0.25, isGlass: true, castShadow: false,
+      }),
+      glassDark: mat('Vidrio_Torre', 'Vidrio fachada', '#3d6982', {
+        alpha: 0.86, roughness: 0.06, metalness: 0.35, isGlass: true, castShadow: true,
+      }),
+      windowGlow: mat('Interior_Iluminado', 'Ventana', '#344b5e', {
+        roughness: 0.12, metalness: 0.2, isGlass: true, emissive: '#ffcf7d', emissiveStrength: 0,
+      }),
+      glow: mat('Luminaria', 'Luminaria', '#fff2c9', {
+        roughness: 0.2, emissive: '#ffd580', emissiveStrength: 1.0, isGlow: true, castShadow: false,
+      }),
+      beacon: mat('Baliza_Roja', 'Baliza', '#e85d4a', {
+        roughness: 0.2, emissive: '#ff5238', emissiveStrength: 1.0, isGlow: true, castShadow: false,
+      }),
+      water: mat('Agua', 'Agua', '#1e8eb8', {
+        alpha: 0.88, roughness: 0.14, metalness: 0.08, isWater: true, castShadow: false,
+      }),
+      grass: mat('Cesped', 'Césped', '#6d9957', { roughness: 0.96 }),
+      grassAlt: mat('Cesped_Oscuro', 'Jardín', '#588246', { roughness: 0.96 }),
+      leaf1: mat('Follaje_Claro', 'Follaje', '#4f8240', { roughness: 0.92, isFoliage: true }),
+      leaf2: mat('Follaje_Oscuro', 'Follaje oscuro', '#386330', { roughness: 0.92, isFoliage: true }),
+      pine: mat('Pino', 'Pino', '#2f5c41', { roughness: 0.9, isFoliage: true }),
+      trunk: mat('Tronco', 'Tronco', '#6b4e38', { roughness: 0.95 }),
+      soil: mat('Tierra', 'Tierra', '#6b5847', { roughness: 0.98 }),
+      asphalt: mat('Asfalto', 'Asfalto', '#3b4046', { roughness: 0.92 }),
+      sidewalk: mat('Acera', 'Acera', '#c9c7c1', { roughness: 0.88 }),
+      plinth: mat('Base_Maqueta', 'Base', '#8c8a84', { roughness: 0.88 }),
+      lineWhite: mat('Demarcacion', 'Demarcación', '#f2f1ed', { roughness: 0.8 }),
+      solar: mat('Panel_Solar', 'Panel solar', '#1f324a', { roughness: 0.18, metalness: 0.6 }),
+      awningA: mat('Toldo_Color', 'Toldo', p.accent === p.roof ? '#b8543d' : p.accent, { roughness: 0.88 }),
+      awningB: mat('Toldo_Crema', 'Toldo crema', '#f7f1e6', { roughness: 0.88 }),
+      fabric: mat('Textil', 'Textil', '#e6dfd3', { roughness: 0.92 }),
+      carRed: mat('Auto_Rojo', 'Auto rojo', '#c24d3f', { roughness: 0.28, metalness: 0.45 }),
+      carBlue: mat('Auto_Azul', 'Auto azul', '#3e6f99', { roughness: 0.28, metalness: 0.45 }),
+      carWhite: mat('Auto_Blanco', 'Auto blanco', '#e8ebee', { roughness: 0.28, metalness: 0.35 }),
+      carAmber: mat('Auto_Ambar', 'Auto ámbar', '#cf933a', { roughness: 0.28, metalness: 0.4 }),
+      terracottaPot: mat('Maceta', 'Maceta', '#b56343', { roughness: 0.85 }),
+      flowerRed: mat('Flor_Coral', 'Flores', '#d46b68', { roughness: 0.85, isFoliage: true }),
+      poolTile: mat('Fondo_Alberca', 'Alberca', '#156280', { roughness: 0.48 }),
+    };
+  }
+
+  // =========================================================================
+  // 3. PROCEDURAL MESH BUILDER (Outward CCW normals, crease edge extraction)
+  // =========================================================================
+  class MeshBuilder {
+    constructor(materials) {
+      this.materials = materials;
+      this.groups = {}; // matKey -> { positions: [], normals: [], part: string }
+      this.partNames = new Set();
+      this.currentPart = 'Estructura';
+      this.tx = 0; this.ty = 0; this.tz = 0; this.rot = 0;
+      this.scaleX = 1; this.scaleZ = 1;
+      this.stack = [];
+    }
+
+    part(name) {
+      this.currentPart = name;
+      this.partNames.add(name);
+      return this;
+    }
+
+    pushTransform(tx = 0, ty = 0, tz = 0, rotY = 0) {
+      this.stack.push({ tx: this.tx, ty: this.ty, tz: this.tz, rot: this.rot });
+      const r = V3.rotY([tx, ty, tz], this.rot);
+      this.tx += r[0]; this.ty += r[1]; this.tz += r[2];
+      this.rot += rotY;
+    }
+
+    popTransform() {
+      const s = this.stack.pop();
+      if (s) { this.tx = s.tx; this.ty = s.ty; this.tz = s.tz; this.rot = s.rot; }
+    }
+
+    _tf(p) {
+      const r = V3.rotY(p, this.rot);
+      return [
+        (r[0] + this.tx) * this.scaleX,
+        r[1] + this.ty,
+        (r[2] + this.tz) * this.scaleZ,
+      ];
+    }
+
+    _tfN(n) {
+      const r = V3.rotY(n, this.rot);
+      return V3.norm([r[0] / this.scaleX, r[1], r[2] / this.scaleZ]);
+    }
+
+    _getGroup(matKey) {
+      if (!this.groups[matKey]) {
+        this.groups[matKey] = { positions: [], normals: [], partTags: [] };
+      }
+      return this.groups[matKey];
+    }
+
+    tri(a, b, c, matKey, expectedNormal = null, smoothNormals = null) {
+      const pa = this._tf(a), pb = this._tf(b), pc = this._tf(c);
+      let fn = V3.cross(V3.sub(pb, pa), V3.sub(pc, pa));
+      const area = V3.len(fn);
+      if (area < 1e-7) return;
+      fn = V3.scale(fn, 1 / area);
+
+      let p1 = pa, p2 = pb, p3 = pc;
+      let n1, n2, n3;
+      if (smoothNormals) {
+        n1 = this._tfN(smoothNormals[0]);
+        n2 = this._tfN(smoothNormals[1]);
+        n3 = this._tfN(smoothNormals[2]);
+        const avg = V3.add(V3.add(n1, n2), n3);
+        if (V3.dot(fn, avg) < 0) {
+          p2 = pc; p3 = pb;
+          const tmp = n2; n2 = n3; n3 = tmp;
+        }
+      } else {
+        if (expectedNormal) {
+          const en = this._tfN(expectedNormal);
+          if (V3.dot(fn, en) < 0) {
+            p2 = pc; p3 = pb;
+            fn = V3.scale(fn, -1);
+          }
+        }
+        n1 = n2 = n3 = fn;
+      }
+
+      const g = this._getGroup(matKey);
+      g.positions.push(p1[0], p1[1], p1[2], p2[0], p2[1], p2[2], p3[0], p3[1], p3[2]);
+      g.normals.push(n1[0], n1[1], n1[2], n2[0], n2[1], n2[2], n3[0], n3[1], n3[2]);
+    }
+
+    quad(a, b, c, d, matKey, expectedNormal = null, smoothNormals = null) {
+      if (smoothNormals) {
+        this.tri(a, b, c, matKey, null, [smoothNormals[0], smoothNormals[1], smoothNormals[2]]);
+        this.tri(a, c, d, matKey, null, [smoothNormals[0], smoothNormals[2], smoothNormals[3]]);
+      } else {
+        const exp = expectedNormal || V3.cross(V3.sub(b, a), V3.sub(c, a));
+        this.tri(a, b, c, matKey, exp);
+        this.tri(a, c, d, matKey, exp);
+      }
+    }
+
+    boxBounds(x0, y0, z0, x1, y1, z1, matKey) {
+      const a = Math.min(x0, x1), b = Math.max(x0, x1);
+      const c = Math.min(y0, y1), d = Math.max(y0, y1);
+      const e = Math.min(z0, z1), f = Math.max(z0, z1);
+      if (b - a < 1e-4 || d - c < 1e-4 || f - e < 1e-4) return;
+      this.quad([a,c,f], [b,c,f], [b,d,f], [a,d,f], matKey, [0,0,1]);   // +Z
+      this.quad([b,c,e], [a,c,e], [a,d,e], [b,d,e], matKey, [0,0,-1]);  // -Z
+      this.quad([b,c,f], [b,c,e], [b,d,e], [b,d,f], matKey, [1,0,0]);   // +X
+      this.quad([a,c,e], [a,c,f], [a,d,f], [a,d,e], matKey, [-1,0,0]);  // -X
+      this.quad([a,d,f], [b,d,f], [b,d,e], [a,d,e], matKey, [0,1,0]);   // +Y
+      this.quad([a,c,e], [b,c,e], [b,c,f], [a,c,f], matKey, [0,-1,0]);  // -Y
+    }
+
+    box(cx, cy, cz, w, h, d, matKey) {
+      this.boxBounds(cx - w / 2, cy - h / 2, cz - d / 2, cx + w / 2, cy + h / 2, cz + d / 2, matKey);
+    }
+
+    boxBase(cx, y0, cz, w, h, d, matKey) {
+      this.boxBounds(cx - w / 2, y0, cz - d / 2, cx + w / 2, y0 + h, cz + d / 2, matKey);
+    }
+
+    // Tapered frustum / hip roof
+    hipRoof(cx, y0, cz, wBot, dBot, wTop, dTop, h, matKey) {
+      const y1 = y0 + h;
+      const hbX = wBot / 2, hbZ = dBot / 2, htX = wTop / 2, htZ = dTop / 2;
+      const b0 = [cx - hbX, y0, cz + hbZ], b1 = [cx + hbX, y0, cz + hbZ];
+      const b2 = [cx + hbX, y0, cz - hbZ], b3 = [cx - hbX, y0, cz - hbZ];
+      const t0 = [cx - htX, y1, cz + htZ], t1 = [cx + htX, y1, cz + htZ];
+      const t2 = [cx + htX, y1, cz - htZ], t3 = [cx - htX, y1, cz - htZ];
+      this.quad(b0, b1, t1, t0, matKey, [0, h, hbZ - htZ + 0.1]);
+      this.quad(b1, b2, t2, t1, matKey, [hbX - htX + 0.1, h, 0]);
+      this.quad(b2, b3, t3, t2, matKey, [0, h, -(hbZ - htZ + 0.1)]);
+      this.quad(b3, b0, t0, t3, matKey, [-(hbX - htX + 0.1), h, 0]);
+      if (wTop > 0.01 && dTop > 0.01) this.quad(t0, t1, t2, t3, matKey, [0, 1, 0]);
+      this.quad(b3, b2, b1, b0, matKey, [0, -1, 0]);
+    }
+
+    // Gable roof + triangular gable ends (ridge runs along 'x' or 'z')
+    gablePrism(cx, y0, cz, w, h, d, axis, matSlope, matGable, overhang = 0, thickness = 0) {
+      const hw = w / 2, hd = d / 2, y1 = y0 + h;
+      if (axis === 'x') {
+        const fl = [cx - hw, y0, cz + hd], fr = [cx + hw, y0, cz + hd];
+        const bl = [cx - hw, y0, cz - hd], br = [cx + hw, y0, cz - hd];
+        const rl = [cx - hw, y1, cz], rr = [cx + hw, y1, cz];
+        if (thickness <= 0) {
+          this.quad(fl, fr, rr, rl, matSlope, [0, hd, h]);
+          this.quad(br, bl, rl, rr, matSlope, [0, hd, -h]);
+          this.tri(bl, fl, rl, matGable, [-1, 0, 0]);
+          this.tri(fr, br, rr, matGable, [1, 0, 0]);
+          this.quad(bl, br, fr, fl, matGable, [0, -1, 0]);
+        } else {
+          // Solid gable body without overhang
+          this.tri(bl, fl, rl, matGable, [-1, 0, 0]);
+          this.tri(fr, br, rr, matGable, [1, 0, 0]);
+          this.quad(bl, br, fr, fl, matGable, [0, -1, 0]);
+          this.quad(fl, fr, rr, rl, matGable, [0, hd, h]);
+          this.quad(br, bl, rl, rr, matGable, [0, hd, -h]);
+          // Thickened roof slabs with overhang
+          const len = Math.hypot(hd, h);
+          const nx = 0, ny = hd / len, nz = h / len;
+          const ohZ = overhang * (hd / len), ohY = overhang * (h / len);
+          const sFL = [cx - hw - overhang, y0 - ohY, cz + hd + ohZ];
+          const sFR = [cx + hw + overhang, y0 - ohY, cz + hd + ohZ];
+          const sRL = [cx - hw - overhang, y1, cz];
+          const sRR = [cx + hw + overhang, y1, cz];
+          this._slabQuad(sFL, sFR, sRR, sRL, [nx, ny, nz], thickness, matSlope);
+
+          const sBL = [cx - hw - overhang, y0 - ohY, cz - hd - ohZ];
+          const sBR = [cx + hw + overhang, y0 - ohY, cz - hd - ohZ];
+          this._slabQuad(sBR, sBL, sRL, sRR, [nx, ny, -nz], thickness, matSlope);
+        }
+      } else {
+        const fl = [cx - hw, y0, cz + hd], fr = [cx + hw, y0, cz + hd];
+        const bl = [cx - hw, y0, cz - hd], br = [cx + hw, y0, cz - hd];
+        const rf = [cx, y1, cz + hd], rb = [cx, y1, cz - hd];
+        this.tri(fl, fr, rf, matGable, [0, 0, 1]);
+        this.tri(br, bl, rb, matGable, [0, 0, -1]);
+        this.quad(bl, br, fr, fl, matGable, [0, -1, 0]);
+        if (thickness <= 0) {
+          this.quad(bl, fl, rf, rb, matSlope, [-h, hw, 0]);
+          this.quad(fr, br, rb, rf, matSlope, [h, hw, 0]);
+        } else {
+          this.quad(bl, fl, rf, rb, matGable, [-h, hw, 0]);
+          this.quad(fr, br, rb, rf, matGable, [h, hw, 0]);
+          const len = Math.hypot(hw, h);
+          const ny = hw / len, nx = h / len;
+          const ohX = overhang * (hw / len), ohY = overhang * (h / len);
+          this._slabQuad(
+            [cx - hw - ohX, y0 - ohY, cz - hd - overhang],
+            [cx - hw - ohX, y0 - ohY, cz + hd + overhang],
+            [cx, y1, cz + hd + overhang],
+            [cx, y1, cz - hd - overhang],
+            [-nx, ny, 0], thickness, matSlope
+          );
+          this._slabQuad(
+            [cx + hw + ohX, y0 - ohY, cz + hd + overhang],
+            [cx + hw + ohX, y0 - ohY, cz - hd - overhang],
+            [cx, y1, cz - hd - overhang],
+            [cx, y1, cz + hd + overhang],
+            [nx, ny, 0], thickness, matSlope
+          );
+        }
+      }
+    }
+
+    _slabQuad(a, b, c, d, n, thick, matKey) {
+      const off = V3.scale(n, thick);
+      const A = V3.add(a, off), B = V3.add(b, off), C = V3.add(c, off), D = V3.add(d, off);
+      this.quad(A, B, C, D, matKey, n);
+      this.quad(d, c, b, a, matKey, V3.scale(n, -1));
+      this.quad(a, b, B, A, matKey, V3.cross(V3.sub(b, a), n));
+      this.quad(b, c, C, B, matKey, V3.cross(V3.sub(c, b), n));
+      this.quad(c, d, D, C, matKey, V3.cross(V3.sub(d, c), n));
+      this.quad(d, a, A, D, matKey, V3.cross(V3.sub(a, d), n));
+    }
+
+    cylinder(cx, y0, cz, rBot, rTop, h, segs, matKey, smooth = true, rotOff = 0) {
+      const y1 = y0 + h;
+      const slopeY = (rBot - rTop) / (h || 1);
+      for (let i = 0; i < segs; i++) {
+        const a0 = rotOff + (i / segs) * Math.PI * 2;
+        const a1 = rotOff + ((i + 1) / segs) * Math.PI * 2;
+        const c0 = Math.cos(a0), s0 = Math.sin(a0);
+        const c1 = Math.cos(a1), s1 = Math.sin(a1);
+        const b0 = [cx + c0 * rBot, y0, cz + s0 * rBot];
+        const b1 = [cx + c1 * rBot, y0, cz + s1 * rBot];
+        const t1 = [cx + c1 * rTop, y1, cz + s1 * rTop];
+        const t0 = [cx + c0 * rTop, y1, cz + s0 * rTop];
+        const midA = (a0 + a1) * 0.5;
+        const expN = V3.norm([Math.cos(midA), slopeY, Math.sin(midA)]);
+        if (smooth) {
+          const n0 = V3.norm([c0, slopeY, s0]);
+          const n1 = V3.norm([c1, slopeY, s1]);
+          this.quad(b0, b1, t1, t0, matKey, null, [n0, n1, n1, n0]);
+        } else {
+          this.quad(b0, b1, t1, t0, matKey, expN);
+        }
+        if (rTop > 1e-4) this.tri([cx, y1, cz], t1, t0, matKey, [0, 1, 0]);
+        if (rBot > 1e-4) this.tri([cx, y0, cz], b0, b1, matKey, [0, -1, 0]);
+      }
+    }
+
+    dome(cx, y0, cz, rx, ry, rz, segs, rings, matKey, smooth = true) {
+      for (let r = 0; r < rings; r++) {
+        const p0 = (r / rings) * Math.PI * 0.5;
+        const p1 = ((r + 1) / rings) * Math.PI * 0.5;
+        const cp0 = Math.cos(p0), sp0 = Math.sin(p0);
+        const cp1 = Math.cos(p1), sp1 = Math.sin(p1);
+        for (let s = 0; s < segs; s++) {
+          const a0 = (s / segs) * Math.PI * 2;
+          const a1 = ((s + 1) / segs) * Math.PI * 2;
+          const ca0 = Math.cos(a0), sa0 = Math.sin(a0);
+          const ca1 = Math.cos(a1), sa1 = Math.sin(a1);
+          const v00 = [cx + ca0 * cp0 * rx, y0 + sp0 * ry, cz + sa0 * cp0 * rz];
+          const v10 = [cx + ca1 * cp0 * rx, y0 + sp0 * ry, cz + sa1 * cp0 * rz];
+          const v11 = [cx + ca1 * cp1 * rx, y0 + sp1 * ry, cz + sa1 * cp1 * rz];
+          const v01 = [cx + ca0 * cp1 * rx, y0 + sp1 * ry, cz + sa0 * cp1 * rz];
+          const n00 = V3.norm([ca0 * cp0 / rx, sp0 / ry, sa0 * cp0 / rz]);
+          const n10 = V3.norm([ca1 * cp0 / rx, sp0 / ry, sa1 * cp0 / rz]);
+          const n11 = V3.norm([ca1 * cp1 / rx, sp1 / ry, sa1 * cp1 / rz]);
+          const n01 = V3.norm([ca0 * cp1 / rx, sp1 / ry, sa0 * cp1 / rz]);
+          if (r === rings - 1) {
+            this.tri(v00, v10, [cx, y0 + ry, cz], matKey, V3.add(n00, n10), smooth ? [n00, n10, [0,1,0]] : null);
+          } else {
+            this.quad(v00, v10, v11, v01, matKey, V3.add(n00, n11), smooth ? [n00, n10, n11, n01] : null);
+          }
+        }
+      }
+    }
+
+    // Faceted low-poly icosphere-like canopy puff
+    puff(cx, cy, cz, rx, ry, rz, segs, rings, matKey) {
+      for (let r = 0; r < rings; r++) {
+        const p0 = -Math.PI * 0.5 + (r / rings) * Math.PI;
+        const p1 = -Math.PI * 0.5 + ((r + 1) / rings) * Math.PI;
+        const cp0 = Math.cos(p0), sp0 = Math.sin(p0);
+        const cp1 = Math.cos(p1), sp1 = Math.sin(p1);
+        for (let s = 0; s < segs; s++) {
+          const a0 = (s / segs) * Math.PI * 2 + (r % 2) * (Math.PI / segs);
+          const a1 = ((s + 1) / segs) * Math.PI * 2 + (r % 2) * (Math.PI / segs);
+          const v00 = [cx + Math.cos(a0) * cp0 * rx, cy + sp0 * ry, cz + Math.sin(a0) * cp0 * rz];
+          const v10 = [cx + Math.cos(a1) * cp0 * rx, cy + sp0 * ry, cz + Math.sin(a1) * cp0 * rz];
+          const v11 = [cx + Math.cos(a1) * cp1 * rx, cy + sp1 * ry, cz + Math.sin(a1) * cp1 * rz];
+          const v01 = [cx + Math.cos(a0) * cp1 * rx, cy + sp1 * ry, cz + Math.sin(a0) * cp1 * rz];
+          const out = V3.sub(V3.add(V3.add(v00, v10), V3.add(v11, v01)).map(v => v * 0.25), [cx, cy, cz]);
+          if (r === 0) this.tri(v00, v11, v01, matKey, out);
+          else if (r === rings - 1) this.tri(v00, v10, v01, matKey, out);
+          else this.quad(v00, v10, v11, v01, matKey, out);
+        }
+      }
+    }
+
+    // ---- Architectural Helpers ----
+
+    // Detailed recessed window centered at (x, y, z) facing +Z in local frame
+    archWindow(x, y, z, w, h, opts = {}) {
+      this.pushTransform(x, y, z, opts.rotY || 0);
+      const frame = opts.frame || 'metal';
+      const glass = opts.glass || 'windowGlow';
+      const sill = opts.sill || 'stone';
+      const fw = opts.fw || 0.08;
+      const fd = opts.fd || 0.14;
+      const hw = w / 2, hh = h / 2;
+      // Glass pane slightly proud of host wall
+      this.boxBounds(-hw + fw * 0.5, -hh + fw * 0.5, 0.01, hw - fw * 0.5, hh - fw * 0.5, 0.05, glass);
+      // Outer frame
+      this.boxBounds(-hw, hh - fw, 0, hw, hh, fd, frame);
+      this.boxBounds(-hw, -hh, 0, hw, -hh + fw, fd, frame);
+      this.boxBounds(-hw, -hh, 0, -hw + fw, hh, fd, frame);
+      this.boxBounds(hw - fw, -hh, 0, hw, hh, fd, frame);
+      // Mullions
+      if (opts.mullV) {
+        for (let i = 1; i <= opts.mullV; i++) {
+          const mx = -hw + (w / (opts.mullV + 1)) * i;
+          this.box(mx, 0, fd * 0.55, fw * 0.55, h - fw, fd * 0.55, frame);
+        }
+      }
+      if (opts.mullH) {
+        for (let i = 1; i <= opts.mullH; i++) {
+          const my = -hh + (h / (opts.mullH + 1)) * i;
+          this.box(0, my, fd * 0.55, w - fw, fw * 0.55, fd * 0.55, frame);
+        }
+      }
+      // Stone sill
+      if (opts.hasSill) {
+        this.box(-0, -hh - 0.06, fd * 0.72, w + 0.24, 0.11, 0.24, sill);
+      }
+      // Classical lintel
+      if (opts.hasLintel) {
+        this.box(0, hh + 0.09, fd * 0.65, w + 0.28, 0.15, 0.22, sill);
+      }
+      // Shutters
+      if (opts.shutters) {
+        const sw = Math.min(0.42, w * 0.36);
+        this.box(-hw - sw * 0.5 - 0.03, 0, 0.09, sw, h, 0.07, opts.shutters);
+        this.box(hw + sw * 0.5 + 0.03, 0, 0.09, sw, h, 0.07, opts.shutters);
+      }
+      this.popTransform();
+    }
+
+    balcony(x, y, z, w, d, rotY = 0, opts = {}) {
+      this.pushTransform(x, y, z, rotY);
+      const slabMat = opts.slab || 'trim';
+      const railMat = opts.rail || 'metal';
+      const rh = opts.railH || 0.95;
+      // Slab
+      this.boxBase(0, -0.18, d * 0.5, w, 0.18, d, slabMat);
+      if (opts.glassRail) {
+        this.boxBase(0, 0, d - 0.06, w - 0.06, rh - 0.05, 0.04, 'glass');
+        this.boxBase(-w * 0.5 + 0.06, 0, d * 0.5, 0.04, rh - 0.05, d - 0.08, 'glass');
+        this.boxBase(w * 0.5 - 0.06, 0, d * 0.5, 0.04, rh - 0.05, d - 0.08, 'glass');
+        this.boxBase(0, rh - 0.05, d - 0.06, w, 0.06, 0.08, railMat);
+        this.boxBase(-w * 0.5 + 0.05, rh - 0.05, d * 0.5, 0.07, 0.06, d, railMat);
+        this.boxBase(w * 0.5 - 0.05, rh - 0.05, d * 0.5, 0.07, 0.06, d, railMat);
+      } else {
+        // Top rails
+        this.boxBase(0, rh - 0.05, d - 0.05, w, 0.06, 0.06, railMat);
+        this.boxBase(-w * 0.5 + 0.05, rh - 0.05, d * 0.5, 0.06, 0.06, d, railMat);
+        this.boxBase(w * 0.5 - 0.05, rh - 0.05, d * 0.5, 0.06, 0.06, d, railMat);
+        // Balusters
+        const count = Math.max(4, Math.round(w / 0.28));
+        for (let i = 0; i <= count; i++) {
+          const bx = -w * 0.5 + 0.06 + ((w - 0.12) / count) * i;
+          this.boxBase(bx, 0, d - 0.05, 0.035, rh - 0.05, 0.035, railMat);
+        }
+        const sCount = Math.max(2, Math.round(d / 0.3));
+        for (let i = 1; i < sCount; i++) {
+          const bz = (d / sCount) * i;
+          this.boxBase(-w * 0.5 + 0.05, 0, bz, 0.035, rh - 0.05, 0.035, railMat);
+          this.boxBase(w * 0.5 - 0.05, 0, bz, 0.035, rh - 0.05, 0.035, railMat);
+        }
+      }
+      if (opts.planter) {
+        this.boxBase(0, 0.01, d - 0.22, w * 0.55, 0.24, 0.24, 'terracottaPot');
+        this.boxBase(0, 0.24, d - 0.22, w * 0.5, 0.18, 0.2, 'leaf1');
+        if (opts.flowers) {
+          this.box(-w * 0.14, 0.44, d - 0.22, 0.16, 0.1, 0.12, 'flowerRed');
+          this.box(w * 0.12, 0.43, d - 0.2, 0.18, 0.1, 0.12, 'flowerRed');
+        }
+      }
+      this.popTransform();
+    }
+
+    treeDeciduous(x, y, z, s = 1) {
+      this.cylinder(x, y, z, 0.22 * s, 0.12 * s, 2.1 * s, 6, 'trunk', false);
+      this.puff(x, y + 3.0 * s, z, 1.35 * s, 1.2 * s, 1.3 * s, 7, 4, 'leaf1');
+      this.puff(x + 0.72 * s, y + 2.55 * s, z + 0.4 * s, 0.85 * s, 0.78 * s, 0.85 * s, 6, 3, 'leaf2');
+      this.puff(x - 0.65 * s, y + 2.65 * s, z - 0.45 * s, 0.9 * s, 0.8 * s, 0.85 * s, 6, 3, 'leaf2');
+      this.puff(x + 0.1 * s, y + 3.7 * s, z - 0.2 * s, 0.75 * s, 0.65 * s, 0.75 * s, 6, 3, 'leaf1');
+    }
+
+    treePine(x, y, z, s = 1) {
+      this.cylinder(x, y, z, 0.2 * s, 0.13 * s, 1.3 * s, 6, 'trunk', false);
+      this.cylinder(x, y + 0.9 * s, z, 1.55 * s, 0.25 * s, 2.0 * s, 7, 'pine', false);
+      this.cylinder(x, y + 2.2 * s, z, 1.2 * s, 0.2 * s, 1.8 * s, 7, 'leaf2', false, 0.35);
+      this.cylinder(x, y + 3.4 * s, z, 0.85 * s, 0.04 * s, 1.6 * s, 7, 'pine', false, 0.15);
+    }
+
+    treeCypress(x, y, z, s = 1) {
+      this.cylinder(x, y, z, 0.1 * s, 0.07 * s, 0.7 * s, 5, 'trunk', false);
+      this.cylinder(x, y + 0.5 * s, z, 0.48 * s, 0.36 * s, 1.6 * s, 7, 'pine', false);
+      this.cylinder(x, y + 2.0 * s, z, 0.36 * s, 0.08 * s, 1.7 * s, 7, 'leaf2', false);
+    }
+
+    shrub(x, y, z, s = 1) {
+      this.puff(x, y + 0.32 * s, z, 0.62 * s, 0.42 * s, 0.55 * s, 6, 3, 'leaf1');
+      this.puff(x + 0.35 * s, y + 0.24 * s, z + 0.2 * s, 0.42 * s, 0.32 * s, 0.42 * s, 5, 3, 'leaf2');
+    }
+
+    streetLamp(x, y, z, h = 3.8, modern = true) {
+      if (modern) {
+        this.cylinder(x, y, z, 0.14, 0.1, 0.25, 6, 'metal', false);
+        this.cylinder(x, y + 0.2, z, 0.055, 0.045, h - 0.2, 6, 'metal', true);
+        this.boxBase(x, y + h - 0.12, z + 0.32, 0.16, 0.1, 0.72, 'metal');
+        this.boxBase(x, y + h - 0.18, z + 0.52, 0.12, 0.07, 0.26, 'glow');
+      } else {
+        this.cylinder(x, y, z, 0.18, 0.1, 0.6, 6, 'metal', false);
+        this.cylinder(x, y + 0.55, z, 0.06, 0.045, h - 0.85, 6, 'metal', true);
+        this.boxBase(x, y + h - 0.32, z, 0.3, 0.36, 0.3, 'glow');
+        this.boxBase(x, y + h - 0.36, z, 0.36, 0.06, 0.36, 'metal');
+        this.hipRoof(x, y + h + 0.04, z, 0.44, 0.44, 0.04, 0.04, 0.22, 'metal');
+      }
+    }
+
+    bollardLight(x, y, z) {
+      this.cylinder(x, y, z, 0.08, 0.08, 0.55, 6, 'metal', false);
+      this.cylinder(x, y + 0.55, z, 0.072, 0.072, 0.16, 6, 'glow', false);
+      this.cylinder(x, y + 0.71, z, 0.082, 0.082, 0.05, 6, 'metal', false);
+    }
+
+    bench(x, y, z, rotY = 0) {
+      this.pushTransform(x, y, z, rotY);
+      this.boxBase(-0.7, 0, 0, 0.08, 0.42, 0.46, 'metal');
+      this.boxBase(0.7, 0, 0, 0.08, 0.42, 0.46, 'metal');
+      this.boxBase(0, 0.42, 0, 1.65, 0.08, 0.48, 'wood');
+      this.boxBase(0, 0.65, -0.2, 1.65, 0.22, 0.07, 'wood');
+      this.popTransform();
+    }
+
+    car(x, y, z, rotY = 0, bodyMat = 'carRed') {
+      this.pushTransform(x, y, z, rotY);
+      // Lower chassis
+      this.boxBase(0, 0.26, 0, 1.78, 0.58, 3.85, bodyMat);
+      // Cabin
+      this.hipRoof(0, 0.84, -0.18, 1.6, 2.25, 1.42, 1.45, 0.56, bodyMat);
+      // Windows
+      this.box(0, 1.08, -0.18, 1.56, 0.38, 1.65, 'glassDark');
+      this.box(0, 1.08, 0.74, 1.38, 0.36, 0.24, 'glassDark');
+      this.box(0, 1.08, -1.08, 1.38, 0.36, 0.22, 'glassDark');
+      // Lights
+      this.box(-0.58, 0.56, 1.92, 0.38, 0.14, 0.08, 'glow');
+      this.box(0.58, 0.56, 1.92, 0.38, 0.14, 0.08, 'glow');
+      this.box(-0.58, 0.56, -1.92, 0.38, 0.12, 0.08, 'beacon');
+      this.box(0.58, 0.56, -1.92, 0.38, 0.12, 0.08, 'beacon');
+      // Wheels
+      const wx = 0.86, wz = 1.18;
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          this.box(sx * wx, 0.3, sz * wz, 0.22, 0.56, 0.56, 'metal');
+          this.box(sx * (wx + 0.03), 0.3, sz * wz, 0.2, 0.3, 0.3, 'aluminum');
+        }
+      }
+      this.popTransform();
+    }
+
+    awning(x, y, z, w, d, h, rotY = 0) {
+      this.pushTransform(x, y, z, rotY);
+      const stripes = Math.max(4, Math.round(w / 0.45));
+      const sw = w / stripes;
+      for (let i = 0; i < stripes; i++) {
+        const sx = -w / 2 + sw * i;
+        const m = i % 2 === 0 ? 'awningA' : 'awningB';
+        const p0 = [sx, 0, 0], p1 = [sx + sw, 0, 0];
+        const p2 = [sx + sw, -h, d], p3 = [sx, -h, d];
+        this._slabQuad(p3, p2, p1, p0, V3.norm([0, d, h]), 0.06, m);
+        this.boxBase(sx + sw / 2, -h - 0.18, d - 0.02, sw, 0.22, 0.05, m);
+      }
+      this.popTransform();
+    }
+
+    finalize() {
+      let minX = Infinity, minY = Infinity, minZ = Infinity;
+      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+      let totalVerts = 0, totalTris = 0;
+      const batches = [];
+      const matKeys = Object.keys(this.groups);
+
+      for (const key of matKeys) {
+        const g = this.groups[key];
+        if (!g.positions.length) continue;
+        const pos = new Float32Array(g.positions);
+        const norm = new Float32Array(g.normals);
+        const verts = pos.length / 3;
+        const tris = verts / 3;
+        totalVerts += verts;
+        totalTris += tris;
+        for (let i = 0; i < pos.length; i += 3) {
+          const x = pos[i], y = pos[i + 1], z = pos[i + 2];
+          if (x < minX) minX = x; if (x > maxX) maxX = x;
+          if (y < minY) minY = y; if (y > maxY) maxY = y;
+          if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+        }
+        batches.push({
+          key,
+          mat: this.materials[key],
+          positions: pos,
+          normals: norm,
+          vertCount: verts,
+          triCount: tris,
+        });
+      }
+
+      // Build crisp architectural crease edges (exclude coplanar diagonals)
+      const q = (v) => Math.round(v * 200);
+      const vKey = (x, y, z) => `${q(x)},${q(y)},${q(z)}`;
+      const edgeMap = new Map();
+      const wireVerts = [];
+      const cosThresh = Math.cos((31 * Math.PI) / 180);
+
+      for (const b of batches) {
+        if (b.mat.isFoliage) continue; // Keep foliage looking soft & organic without harsh mesh creases
+        const pos = b.positions, norm = b.normals;
+        for (let i = 0; i < pos.length; i += 9) {
+          const a = [pos[i], pos[i+1], pos[i+2]];
+          const p = [pos[i+3], pos[i+4], pos[i+5]];
+          const c = [pos[i+6], pos[i+7], pos[i+8]];
+          const n = [norm[i], norm[i+1], norm[i+2]];
+          const ka = vKey(a[0], a[1], a[2]);
+          const kp = vKey(p[0], p[1], p[2]);
+          const kc = vKey(c[0], c[1], c[2]);
+          const triEdges = [[a, p, ka, kp], [p, c, kp, kc], [c, a, kc, ka]];
+          for (const [u, v, ku, kv] of triEdges) {
+            if (ku === kv) continue;
+            const ek = ku < kv ? `${ku}|${kv}` : `${kv}|${ku}`;
+            const rec = edgeMap.get(ek);
+            if (!rec) {
+              edgeMap.set(ek, { a: u, b: v, n1: n, count: 1, crease: false });
+            } else {
+              rec.count++;
+              if (V3.dot(rec.n1, n) < cosThresh) rec.crease = true;
+            }
+          }
+          if (b.mat.name !== 'Base_Maqueta') {
+            wireVerts.push(
+              a[0], a[1], a[2], p[0], p[1], p[2],
+              p[0], p[1], p[2], c[0], c[1], c[2],
+              c[0], c[1], c[2], a[0], a[1], a[2]
+            );
+          }
+        }
+      }
+
+      const creaseVerts = [];
+      for (const rec of edgeMap.values()) {
+        if (rec.crease || rec.count === 1) {
+          creaseVerts.push(rec.a[0], rec.a[1], rec.a[2], rec.b[0], rec.b[1], rec.b[2]);
+        }
+      }
+
+      const size = [maxX - minX, maxY - minY, maxZ - minZ];
+      const center = [(minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5];
+      const radius = Math.hypot(size[0], size[1], size[2]) * 0.5;
+
+      return {
+        batches,
+        creaseEdges: new Float32Array(creaseVerts),
+        wireEdges: new Float32Array(wireVerts),
+        stats: {
+          verts: totalVerts,
+          tris: totalTris,
+          materials: batches.length,
+          size,
+          center,
+          radius,
+          min: [minX, minY, minZ],
+          max: [maxX, maxY, maxZ],
+        },
+        parts: Array.from(this.partNames),
+      };
+    }
+  }
+
+  // =========================================================================
+  // 4. SEVEN ARCHITECTURAL 3D MODELS (3 Casas + 3 Edificios + 1 Manzana)
+  // =========================================================================
+  function buildPlinth(b, w, d, grassMat = 'grass') {
+    b.part('Base y entorno');
+    b.boxBase(0, -0.7, 0, w + 0.6, 0.58, d + 0.6, 'plinth');
+    b.boxBase(0, -0.14, 0, w, 0.14, d, grassMat);
+  }
+
+  const MODEL_DEFS = [
+    {
+      id: 'casa_moderna',
+      name: 'Casa Moderna',
+      category: 'Casa',
+      subtitle: 'Voladizos, cristal y alberca',
+      desc: 'Residencia contemporánea de líneas puras con volumen superior en voladizo, celosía de madera de cedro, terraza superior con pérgola y paneles solares, ventanales piso a techo y alberca en forma de L.',
+      minFloors: 1, maxFloors: 3, defaultFloors: 2, floorLabel: 'Niveles',
+      defaultCam: { yaw: 0.72, pitch: 0.36, distMul: 1.48 },
+      build(b, opts) {
+        const floors = opts.floors;
+        b.scaleX = opts.proportion;
+        if (opts.showEnv) {
+          buildPlinth(b, 21, 18, 'grass');
+          // Driveway & entry terrace
+          b.boxBase(-4.8, 0, 5.4, 5.2, 0.06, 6.8, 'sidewalk');
+          b.boxBase(1.6, 0, 2.2, 7.6, 0.12, 8.8, 'stone');
+          // Stepping stones
+          for (let i = 0; i < 4; i++) {
+            b.boxBase(-0.5, 0.01, 5.6 + i * 0.9, 1.5, 0.06, 0.55, 'sidewalk');
+          }
+          // L-shaped recessed Swimming pool (4 coping walls so blue water is never occluded)
+          const px = 5.8, pz = 3.2, pw = 6.6, pd = 4.6, rim = 0.42;
+          b.boxBase(px, 0, pz - pd / 2 + rim / 2, pw, 0.2, rim, 'trim');
+          b.boxBase(px, 0, pz + pd / 2 - rim / 2, pw, 0.2, rim, 'trim');
+          b.boxBase(px - pw / 2 + rim / 2, 0, pz, rim, 0.2, pd - rim * 2, 'trim');
+          b.boxBase(px + pw / 2 - rim / 2, 0, pz, rim, 0.2, pd - rim * 2, 'trim');
+          b.boxBase(px, 0.01, pz, pw - rim * 2 + 0.04, 0.08, pd - rim * 2 + 0.04, 'poolTile');
+          b.boxBase(px, 0.09, pz, pw - rim * 2 + 0.02, 0.07, pd - rim * 2 + 0.02, 'water');
+          // Loungers + umbrella
+          for (const lx of [4.6, 6.1]) {
+            b.boxBase(lx, 0.16, 6.45, 0.78, 0.22, 1.9, 'wood');
+            b.boxBase(lx, 0.38, 6.42, 0.68, 0.08, 1.75, 'fabric');
+            b.boxBase(lx, 0.56, 5.72, 0.68, 0.26, 0.4, 'fabric');
+          }
+          b.cylinder(7.7, 0.16, 6.5, 0.06, 0.05, 2.1, 6, 'metal');
+          b.cylinder(7.7, 2.05, 6.5, 1.35, 0.08, 0.45, 8, 'awningB', false);
+          // Trees & shrubs
+          b.treeDeciduous(-8.2, 0, -5.8, 1.15);
+          b.treeCypress(8.6, 0, -6.2, 1.15);
+          b.treeCypress(7.5, 0, -6.5, 0.95);
+          b.treeCypress(-8.8, 0, 1.4, 0.9);
+          b.shrub(-2.0, 0, 7.2, 0.85);
+          b.shrub(8.8, 0, 0.5, 0.9);
+          b.shrub(8.8, 0, -1.0, 0.7);
+          b.bollardLight(-1.6, 0, 6.2);
+          b.bollardLight(-1.6, 0, 8.1);
+          b.bollardLight(2.4, 0, 6.8);
+          // Car in driveway
+          b.car(-4.8, 0.06, 6.2, 0, 'carWhite');
+        } else {
+          b.boxBase(0, -0.25, 0, 17, 0.25, 12, 'stone');
+        }
+
+        b.part('Planta baja');
+        const hF = 3.2;
+        // Garage wing (left)
+        b.boxBase(-4.8, 0, -1.2, 5.6, hF, 6.4, 'wood');
+        b.boxBase(-4.8, 0, 2.05, 4.4, 2.35, 0.22, 'woodDark');
+        // Garage slats
+        for (let sy = 0.25; sy < 2.25; sy += 0.28) {
+          b.box(-4.8, sy, 2.18, 4.2, 0.08, 0.04, 'metal');
+        }
+        // Main living volume
+        b.boxBase(1.6, 0, -2.1, 7.8, hF, 5.8, 'wall');
+        // Stone accent spine wall
+        b.boxBase(-1.85, 0, -0.6, 0.7, hF * floors + 0.55, 7.4, 'stone');
+        // Pivot entry door & recessed porch
+        b.boxBase(-0.35, 0, 0.85, 1.35, 2.55, 0.16, 'woodDark');
+        b.box(-0.78, 1.25, 0.98, 0.06, 1.15, 0.06, 'gold');
+        b.boxBase(-0.35, 2.8, 1.55, 2.5, 0.18, 1.5, 'metal');
+        b.box(-0.35, 2.78, 1.75, 1.6, 0.05, 0.1, 'glow');
+        // Double floor-to-ceiling sliding windows facing pool
+        b.archWindow(2.55, 1.45, 0.8, 4.9, 2.7, { mullV: 2, frame: 'metal', glass: 'windowGlow' });
+        b.archWindow(5.5, 1.45, -1.8, 4.4, 2.7, { rotY: Math.PI / 2, mullV: 1, frame: 'metal', glass: 'windowGlow' });
+        // Rear window
+        b.archWindow(1.8, 1.6, -5.0, 5.2, 2.2, { rotY: Math.PI, mullV: 2, frame: 'metal', glass: 'windowGlow' });
+
+        // Upper cantilevered floors
+        for (let f = 1; f < floors; f++) {
+          b.part(`Piso ${f + 1}`);
+          const y0 = f * hF;
+          const isTop = f === floors - 1;
+          const xOff = f % 2 === 1 ? 0.6 : -0.3;
+          const zShift = f % 2 === 1 ? 1.2 : 0.3;
+          // Slab band
+          b.boxBase(xOff, y0 - 0.18, -1.0 + zShift * 0.4, 14.2, 0.28, 7.6, 'trim');
+          // Volume
+          b.boxBase(xOff, y0, -1.4 + zShift * 0.35, 13.6, hF - 0.15, 6.2, f % 2 === 1 ? 'wall' : 'wallAlt');
+          // Cantilever wood soffit underneath
+          b.boxBase(xOff + 2.8, y0 - 0.2, 2.0, 6.2, 0.08, 2.2, 'wood');
+          // Wraparound glazing
+          b.archWindow(xOff + 3.2, y0 + 1.5, 1.7 + zShift * 0.35, 5.6, 2.45, { mullV: 2, frame: 'metal', glass: 'windowGlow' });
+          b.archWindow(xOff + 6.8, y0 + 1.5, -0.8 + zShift * 0.35, 4.2, 2.45, { rotY: Math.PI / 2, mullV: 1, frame: 'metal', glass: 'windowGlow' });
+          // Louvered cedar sun screen on left side
+          for (let lx = -5.4; lx < -2.4; lx += 0.36) {
+            b.boxBase(xOff + lx, y0 + 0.12, 1.85 + zShift * 0.35, 0.09, hF - 0.35, 0.26, 'woodDark');
+          }
+          // Balcony glass railing along front terrace
+          b.balcony(xOff + 3.2, y0 + 0.05, 1.75 + zShift * 0.35, 5.8, 1.45, 0, {
+            glassRail: true, slab: 'trim', rail: 'metal', railH: 0.95,
+          });
+          if (isTop) {
+            b.part('Azotea y pérgola');
+            const yR = y0 + hF - 0.15;
+            // Roof parapet
+            b.boxBase(xOff, yR, -1.4 + zShift * 0.35, 14.0, 0.35, 6.6, 'trim');
+            b.boxBase(xOff, yR + 0.3, -1.4 + zShift * 0.35, 13.2, 0.1, 5.8, 'stone');
+            // Timber pergola over left half
+            for (const px of [-5.2, -1.2]) {
+              for (const pz of [-3.4, 0.6]) {
+                b.boxBase(xOff + px, yR + 0.35, pz + zShift * 0.35, 0.18, 2.25, 0.18, 'woodDark');
+              }
+            }
+            for (let rx = -5.4; rx <= -1.0; rx += 0.48) {
+              b.boxBase(xOff + rx, yR + 2.6, -1.4 + zShift * 0.35, 0.1, 0.18, 4.5, 'wood');
+            }
+            // Tilted solar panels on right half
+            for (let si = 0; si < 3; si++) {
+              b.boxBase(xOff + 1.8 + si * 1.9, yR + 0.4, -1.6 + zShift * 0.35, 1.55, 0.12, 2.4, 'metal');
+              b.boxBase(xOff + 1.8 + si * 1.9, yR + 0.52, -1.6 + zShift * 0.35, 1.45, 0.08, 2.25, 'solar');
+            }
+          }
+        }
+        if (floors === 1) {
+          b.part('Azotea y pérgola');
+          b.boxBase(-1.1, hF, -1.5, 13.6, 0.38, 6.8, 'trim');
+          for (let rx = -5.8; rx <= -1.4; rx += 0.5) {
+            b.boxBase(rx, hF + 0.4, -1.4, 0.1, 0.16, 4.4, 'wood');
+          }
+          for (let si = 0; si < 2; si++) {
+            b.boxBase(1.6 + si * 2.0, hF + 0.4, -1.6, 1.6, 0.1, 2.2, 'solar');
+          }
+        }
+      },
+    },
+    {
+      id: 'casa_clasica',
+      name: 'Casa Clásica',
+      category: 'Casa',
+      subtitle: 'Porche con columnas y buhardilla',
+      desc: 'Casa de inspiración colonial/tradicional con basamento de piedra, porche frontal techado con columnas clásicas, ventanas con postigos, chimenea de ladrillo, tejado a dos aguas con buhardilla y cerca de madera.',
+      minFloors: 1, maxFloors: 3, defaultFloors: 2, floorLabel: 'Niveles',
+      defaultCam: { yaw: 0.58, pitch: 0.32, distMul: 1.5 },
+      build(b, opts) {
+        const floors = opts.floors;
+        b.scaleX = opts.proportion;
+        if (opts.showEnv) {
+          buildPlinth(b, 20, 19, 'grass');
+          // Walkway
+          b.boxBase(0, 0, 6.2, 2.2, 0.06, 6.4, 'sidewalk');
+          // White picket fence
+          const fZ = 8.4;
+          for (const side of [-1, 1]) {
+            b.boxBase(side * 5.2, 0.25, fZ, 7.6, 0.08, 0.06, 'trim');
+            b.boxBase(side * 5.2, 0.72, fZ, 7.6, 0.08, 0.06, 'trim');
+            for (let fx = 1.4; fx <= 8.9; fx += 0.45) {
+              b.boxBase(side * fx, 0, fZ, 0.1, 0.96, 0.07, 'trim');
+            }
+            // Gate posts
+            b.boxBase(side * 1.25, 0, fZ, 0.28, 1.22, 0.28, 'trim');
+            b.hipRoof(side * 1.25, 1.22, fZ, 0.34, 0.34, 0.04, 0.04, 0.14, 'trim');
+          }
+          // Garden landscaping
+          b.treeDeciduous(-7.2, 0, -4.5, 1.2);
+          b.treeDeciduous(7.6, 0, -3.2, 1.0);
+          b.shrub(-3.2, 0, 5.2, 0.85);
+          b.shrub(3.4, 0, 5.2, 0.85);
+          b.shrub(6.4, 0, 3.8, 0.9);
+          b.shrub(-6.6, 0, 2.8, 0.9);
+          // Mailbox
+          b.boxBase(1.85, 0, 7.6, 0.12, 1.05, 0.12, 'woodDark');
+          b.boxBase(1.85, 1.05, 7.6, 0.3, 0.26, 0.56, 'accent');
+        }
+
+        b.part('Basamento y porche');
+        const baseY = 0.65;
+        const w = 11.4, d = 8.4;
+        b.boxBase(0, 0, -0.4, w + 0.3, baseY, d + 0.3, 'stone');
+        // Covered front porch slab
+        b.boxBase(0, 0, 5.1, w + 0.2, baseY, 2.8, 'stone');
+        // Front steps
+        for (let i = 0; i < 3; i++) {
+          b.boxBase(0, i * (baseY / 3), 6.5 + (2 - i) * 0.42, 3.0, baseY / 3, 0.46, 'stone');
+        }
+
+        const fH = 3.05;
+        const bodyH = floors * fH;
+        b.part('Fachadas y ventanas');
+        b.boxBase(0, baseY, -0.4, w, bodyH, d, 'wall');
+        // Corner quoins / pilasters
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            b.boxBase(sx * (w / 2), baseY, -0.4 + sz * (d / 2), 0.32, bodyH, 0.32, 'trim');
+          }
+        }
+        // Horizontal molding bands
+        for (let f = 1; f < floors; f++) {
+          b.boxBase(0, baseY + f * fH - 0.08, -0.4, w + 0.18, 0.18, d + 0.18, 'trim');
+        }
+        // Main roof cornice
+        b.boxBase(0, baseY + bodyH - 0.18, -0.4, w + 0.55, 0.28, d + 0.55, 'trim');
+
+        // Front door + sidelights + coach lanterns
+        b.boxBase(0, baseY, 3.82, 1.32, 2.42, 0.16, 'accent');
+        b.box(-0.88, baseY + 1.25, 3.84, 0.34, 2.2, 0.12, 'windowGlow');
+        b.box(0.88, baseY + 1.25, 3.84, 0.34, 2.2, 0.12, 'windowGlow');
+        b.box(0, baseY + 2.52, 3.86, 2.25, 0.18, 0.26, 'trim');
+        for (const lx of [-1.45, 1.45]) {
+          b.boxBase(lx, baseY + 1.65, 3.92, 0.18, 0.28, 0.18, 'glow');
+          b.boxBase(lx, baseY + 1.93, 3.92, 0.24, 0.06, 0.24, 'metal');
+        }
+
+        // Front porch columns + railings + hipped porch roof
+        const colX = [-5.1, -1.9, 1.9, 5.1];
+        for (const cx of colX) {
+          b.boxBase(cx, baseY, 6.18, 0.42, 0.22, 0.42, 'trim');
+          b.cylinder(cx, baseY + 0.22, 6.18, 0.17, 0.14, 2.38, 10, 'trim', true);
+          b.boxBase(cx, baseY + 2.6, 6.18, 0.44, 0.18, 0.44, 'trim');
+        }
+        // Porch railing segments
+        for (const [x0, x1] of [[-5.0, -1.9], [1.9, 5.0]]) {
+          b.boxBase((x0 + x1) / 2, baseY + 0.85, 6.18, x1 - x0, 0.08, 0.1, 'trim');
+          const n = 7;
+          for (let i = 1; i < n; i++) {
+            const bx = x0 + ((x1 - x0) / n) * i;
+            b.boxBase(bx, baseY, 6.18, 0.06, 0.85, 0.06, 'trim');
+          }
+        }
+        b.boxBase(0, baseY + 2.78, 5.15, w + 0.6, 0.26, 2.95, 'trim');
+        b.hipRoof(0, baseY + 3.04, 5.1, w + 0.9, 3.1, w - 0.2, 0.25, 1.1, 'tileRoof');
+
+        // Symmetrical shuttered windows on every floor
+        for (let f = 0; f < floors; f++) {
+          const wy = baseY + f * fH + 1.55;
+          for (const wx of [-3.6, 3.6]) {
+            b.archWindow(wx, wy, 3.82, 1.45, 1.65, {
+              mullV: 1, mullH: 1, frame: 'trim', glass: 'windowGlow',
+              hasSill: true, hasLintel: true, shutters: 'accent',
+            });
+          }
+          if (f > 0) {
+            b.archWindow(0, wy, 3.82, 1.45, 1.65, {
+              mullV: 1, mullH: 1, frame: 'trim', glass: 'windowGlow',
+              hasSill: true, hasLintel: true, shutters: 'accent',
+            });
+          }
+          // Back windows
+          for (const wx of [-3.5, 0, 3.5]) {
+            b.archWindow(wx, wy, -4.62, 1.4, 1.6, {
+              rotY: Math.PI, mullV: 1, mullH: 1, frame: 'trim', glass: 'windowGlow',
+              hasSill: true, shutters: 'accent',
+            });
+          }
+          // Side windows
+          for (const wz of [-2.4, 1.6]) {
+            b.archWindow(w / 2 + 0.02, wy, wz, 1.35, 1.55, {
+              rotY: Math.PI / 2, mullV: 1, mullH: 1, frame: 'trim', glass: 'windowGlow',
+              hasSill: true, shutters: 'accent',
+            });
+            b.archWindow(-w / 2 - 0.02, wy, wz, 1.35, 1.55, {
+              rotY: -Math.PI / 2, mullV: 1, mullH: 1, frame: 'trim', glass: 'windowGlow',
+              hasSill: true, shutters: 'accent',
+            });
+          }
+        }
+
+        // Main Gable Roof + Dormer + Brick Chimney
+        b.part('Tejado y chimenea');
+        const roofY = baseY + bodyH + 0.1;
+        b.gablePrism(0, roofY, -0.4, w + 0.1, 3.35, d + 0.1, 'x', 'tileRoof', 'wallAlt', 0.55, 0.24);
+        // Front gable dormer window
+        b.boxBase(0, roofY + 0.85, 1.85, 2.35, 1.75, 2.4, 'wall');
+        b.gablePrism(0, roofY + 2.6, 1.85, 2.35, 1.1, 2.4, 'z', 'tileRoof', 'trim', 0.22, 0.14);
+        b.archWindow(0, roofY + 1.65, 3.06, 1.05, 1.15, {
+          mullV: 1, mullH: 1, frame: 'trim', glass: 'windowGlow', hasSill: true,
+        });
+        // Brick chimney with corbeled crown & pots
+        const chX = -w / 2 + 1.8, chZ = -2.2;
+        b.boxBase(chX, roofY + 0.2, chZ, 1.25, 3.9, 1.1, 'brick');
+        b.boxBase(chX, roofY + 4.05, chZ, 1.55, 0.22, 1.4, 'stone');
+        b.cylinder(chX - 0.28, roofY + 4.27, chZ, 0.15, 0.13, 0.38, 8, 'tileRoof');
+        b.cylinder(chX + 0.28, roofY + 4.27, chZ, 0.15, 0.13, 0.38, 8, 'tileRoof');
+      },
+    },
+    {
+      id: 'casa_aframe',
+      name: 'Cabaña A-Frame',
+      category: 'Casa',
+      subtitle: 'Techo alpino, madera y pinos',
+      desc: 'Cabaña contemporánea en forma de A asentada sobre podio de piedra. Gran fachada triangular acristalada con travesaños de acero que deja entrever el altillo iluminado, deck panorámico y chimenea.',
+      minFloors: 1, maxFloors: 3, defaultFloors: 2, floorLabel: 'Altura',
+      defaultCam: { yaw: 0.62, pitch: 0.28, distMul: 1.46 },
+      build(b, opts) {
+        const hMul = 0.8 + opts.floors * 0.16;
+        b.scaleX = opts.proportion;
+        if (opts.showEnv) {
+          buildPlinth(b, 20, 20, 'grassAlt');
+          // Alpine pine grove
+          b.treePine(-7.2, 0, -5.8, 1.25);
+          b.treePine(-5.4, 0, -7.2, 0.95);
+          b.treePine(7.2, 0, -5.4, 1.3);
+          b.treePine(8.2, 0, -2.5, 0.9);
+          b.treePine(-8.0, 0, 1.8, 1.0);
+          b.treePine(6.8, 0, 4.6, 0.8);
+          // Stepping stones
+          for (let i = 0; i < 4; i++) {
+            b.boxBase((i % 2 === 0 ? -0.3 : 0.3), 0.01, 6.2 + i * 0.9, 1.15, 0.08, 0.6, 'stone');
+          }
+          // Garden bollard lights
+          b.bollardLight(-1.5, 0, 6.6);
+          b.bollardLight(1.5, 0, 7.6);
+          // Boulders
+          b.puff(-4.2, 0.25, 5.2, 0.9, 0.45, 0.75, 5, 3, 'stone');
+          b.puff(4.8, 0.2, 2.5, 0.7, 0.38, 0.6, 5, 3, 'stone');
+        }
+
+        const deckY = 1.05;
+        const w = 9.2, d = 11.4;
+        const peakH = 8.4 * hMul;
+        b.part('Base de piedra y deck');
+        // Stone plinth & timber deck extending forward
+        b.boxBase(0, 0, -0.4, w + 0.4, deckY - 0.14, d, 'stone');
+        b.boxBase(0, deckY - 0.14, 0.9, w + 1.4, 0.22, d + 3.2, 'wood');
+        // Deck steps
+        for (let i = 0; i < 4; i++) {
+          b.boxBase(0, i * (deckY / 4), 5.6 + (3 - i) * 0.36, 2.8, deckY / 4, 0.4, 'woodDark');
+        }
+        // Deck corner posts & horizontal cable rails
+        const rY = deckY + 0.08;
+        const dFront = 5.3, dHalfW = (w + 1.4) / 2 - 0.15;
+        for (const px of [-dHalfW, -1.5, 1.5, dHalfW]) {
+          b.boxBase(px, rY, dFront, 0.14, 0.95, 0.14, 'metal');
+        }
+        for (const ry of [0.3, 0.6, 0.9]) {
+          b.boxBase((-dHalfW - 1.5) / 2, rY + ry, dFront, dHalfW - 1.5, 0.04, 0.04, 'metal');
+          b.boxBase((dHalfW + 1.5) / 2, rY + ry, dFront, dHalfW - 1.5, 0.04, 0.04, 'metal');
+        }
+        for (const sx of [-1, 1]) {
+          b.boxBase(sx * dHalfW, rY, -1.0, 0.14, 0.95, 0.14, 'metal');
+          for (const ry of [0.3, 0.6, 0.9]) {
+            b.boxBase(sx * dHalfW, rY + ry, (dFront - 1.0) / 2, 0.04, 0.04, dFront + 1.0, 'metal');
+          }
+        }
+        // Firewood rack on right deck edge
+        b.boxBase(4.3, rY, 2.6, 0.55, 0.95, 1.8, 'metal');
+        b.boxBase(4.3, rY + 0.08, 2.6, 0.48, 0.72, 1.66, 'woodDark');
+        // Deck bench
+        b.bench(-3.2, rY, 4.1, 0.3);
+
+        // Main A-frame roof body
+        b.part('Estructura A-Frame');
+        b.gablePrism(0, deckY + 0.08, -1.6, w, peakH, 9.6, 'z', 'roof', 'wood', 0.85, 0.32);
+
+        // Recessed glass curtain wall (front gable)
+        b.part('Fachada acristalada');
+        const gz = 3.22;
+        const innerW = w - 0.55, innerH = peakH - 0.5;
+        b.tri([-innerW / 2, deckY + 0.1, gz], [innerW / 2, deckY + 0.1, gz], [0, deckY + innerH, gz], 'windowGlow', [0, 0, 1]);
+        // Mezzanine interior loft floor visible through glazing
+        const loftY = deckY + innerH * 0.42;
+        const loftW = innerW * (1 - 0.42) - 0.2;
+        b.boxBase(0, loftY - 0.12, gz - 0.18, loftW, 0.22, 0.32, 'woodDark');
+        // Steel mullions
+        for (const mx of [-2.4, -1.1, 1.1, 2.4]) {
+          const frac = Math.max(0, 1 - Math.abs(mx) / (innerW / 2));
+          const mh = innerH * frac;
+          if (mh > 0.3) b.boxBase(mx, deckY + 0.08, gz + 0.05, 0.11, mh, 0.12, 'metal');
+        }
+        b.boxBase(0, loftY, gz + 0.06, loftW + 0.2, 0.11, 0.12, 'metal');
+        b.boxBase(0, deckY + innerH * 0.68, gz + 0.06, innerW * 0.32, 0.1, 0.12, 'metal');
+        // Entry door frame in lower center
+        b.boxBase(0, deckY + 0.08, gz + 0.06, 1.45, 2.35, 0.12, 'woodDark');
+        b.boxBase(0, deckY + 0.2, gz + 0.12, 1.0, 2.05, 0.06, 'windowGlow');
+        // Warm porch pendant lamp
+        b.boxBase(0, deckY + 2.95, gz + 0.55, 0.04, 0.45, 0.04, 'metal');
+        b.cylinder(0, deckY + 2.75, gz + 0.55, 0.2, 0.16, 0.22, 8, 'glow', false);
+
+        // Exposed timber ridge beam & side rafter tails
+        b.boxBase(0, deckY + peakH - 0.15, -1.6, 0.36, 0.42, 11.4, 'woodDark');
+        // Stone chimney cutting through right roof slope
+        b.part('Chimenea');
+        b.boxBase(3.15, deckY, -3.5, 1.05, peakH * 0.92, 1.05, 'stone');
+        b.boxBase(3.15, deckY + peakH * 0.92, -3.5, 1.25, 0.18, 1.25, 'metal');
+        b.cylinder(3.15, deckY + peakH * 0.92 + 0.18, -3.5, 0.16, 0.16, 0.45, 8, 'metal');
+
+        // Back gable circular loft window (facing -Z)
+        const rwY = deckY + innerH * 0.48, rwZ = -6.46;
+        for (let i = 0; i < 14; i++) {
+          const a0 = (i / 14) * Math.PI * 2;
+          const a1 = ((i + 1) / 14) * Math.PI * 2;
+          b.tri(
+            [0, rwY, rwZ],
+            [Math.cos(a1) * 0.96, rwY + Math.sin(a1) * 0.96, rwZ],
+            [Math.cos(a0) * 0.96, rwY + Math.sin(a0) * 0.96, rwZ],
+            'metal', [0, 0, -1]
+          );
+          b.tri(
+            [0, rwY, rwZ - 0.04],
+            [Math.cos(a1) * 0.82, rwY + Math.sin(a1) * 0.82, rwZ - 0.04],
+            [Math.cos(a0) * 0.82, rwY + Math.sin(a0) * 0.82, rwZ - 0.04],
+            'windowGlow', [0, 0, -1]
+          );
+        }
+        b.box(0, rwY, rwZ - 0.07, 1.72, 0.08, 0.06, 'metal');
+        b.box(0, rwY, rwZ - 0.07, 0.08, 1.72, 0.06, 'metal');
+      },
+    },
+    {
+      id: 'torre_corporativa',
+      name: 'Torre Corporativa',
+      category: 'Edificio',
+      subtitle: 'Rascacielos con terraza y helipuerto',
+      desc: 'Torre corporativa escalonada con muro cortina de vidrio y parteluces de aluminio, vestíbulo de doble altura, terraza jardín intermedia (sky garden), helipuerto en azotea, núcleo mecánico y antena con baliza.',
+      minFloors: 6, maxFloors: 22, defaultFloors: 14, floorLabel: 'Pisos',
+      defaultCam: { yaw: 0.72, pitch: 0.26, distMul: 1.48 },
+      build(b, opts) {
+        const totalFloors = opts.floors;
+        b.scaleX = opts.proportion;
+        if (opts.showEnv) {
+          buildPlinth(b, 26, 26, 'sidewalk');
+          // Plaza dark paving
+          b.boxBase(0, 0.01, 0, 22, 0.05, 22, 'stone');
+          // Reflecting fountain in front plaza (4 marble rim walls)
+          const fx = 0, fz = 8.8, fw = 6.2, fd = 3.8, fr = 0.36;
+          b.boxBase(fx, 0.05, fz - fd / 2 + fr / 2, fw, 0.38, fr, 'trim');
+          b.boxBase(fx, 0.05, fz + fd / 2 - fr / 2, fw, 0.38, fr, 'trim');
+          b.boxBase(fx - fw / 2 + fr / 2, 0.05, fz, fr, 0.38, fd - fr * 2, 'trim');
+          b.boxBase(fx + fw / 2 - fr / 2, 0.05, fz, fr, 0.38, fd - fr * 2, 'trim');
+          b.boxBase(fx, 0.06, fz, fw - fr * 2 + 0.04, 0.14, fd - fr * 2 + 0.04, 'poolTile');
+          b.boxBase(fx, 0.2, fz, fw - fr * 2 + 0.02, 0.14, fd - fr * 2 + 0.02, 'water');
+          b.cylinder(fx, 0.22, fz, 0.45, 0.25, 0.95, 10, 'aluminum');
+          // Street trees & planters
+          for (const tx of [-9.5, 9.5]) {
+            b.boxBase(tx, 0.05, 6.5, 2.6, 0.45, 2.6, 'trim');
+            b.treeDeciduous(tx, 0.45, 6.5, 0.95);
+            b.boxBase(tx, 0.05, -7.2, 2.6, 0.45, 2.6, 'trim');
+            b.treeDeciduous(tx, 0.45, -7.2, 1.0);
+          }
+          // Lamps & benches
+          b.streetLamp(-6.2, 0.05, 10.6, 4.2, true);
+          b.streetLamp(6.2, 0.05, 10.6, 4.2, true);
+          b.bench(-4.8, 0.05, 8.8, Math.PI / 2);
+          b.bench(4.8, 0.05, 8.8, -Math.PI / 2);
+          // Parked executive car
+          b.car(-8.4, 0.05, 10.8, Math.PI / 2, 'carBlue');
+        }
+
+        const fH = 2.05;
+        const lowerFloors = Math.max(3, Math.round(totalFloors * 0.56));
+        const upperFloors = Math.max(2, totalFloors - lowerFloors);
+        const lobbyH = 4.6;
+
+        // Podium / Double-height Lobby
+        b.part('Vestíbulo y podio');
+        b.boxBase(0, 0, 0, 12.6, lobbyH, 11.4, 'glassDark');
+        // Vertical stone fins around lobby
+        for (let i = -5.6; i <= 5.6; i += 2.24) {
+          b.boxBase(i, 0, 5.75, 0.42, lobbyH, 0.55, 'stone');
+          b.boxBase(i, 0, -5.75, 0.42, lobbyH, 0.55, 'stone');
+        }
+        // Entrance canopy overhang
+        b.boxBase(0, 3.35, 6.85, 6.4, 0.28, 2.6, 'metal');
+        b.boxBase(0, 3.28, 6.95, 5.8, 0.08, 2.1, 'glow');
+        // Lobby interior glow strip
+        b.boxBase(0, 0.1, 5.72, 4.6, 2.9, 0.12, 'windowGlow');
+        // Podium crown slab
+        b.boxBase(0, lobbyH, 0, 13.4, 0.48, 12.2, 'trim');
+
+        // Lower Tower Shaft
+        b.part('Cuerpo inferior');
+        const y1 = lobbyH + 0.48;
+        const w1 = 12.2, d1 = 10.8, h1 = lowerFloors * fH;
+        b.boxBase(0, y1, 0, w1, h1, d1, 'glassDark');
+        // Lit office band accents for night realism
+        for (let f = 0; f < lowerFloors; f++) {
+          const fy = y1 + f * fH;
+          b.boxBase(0, fy, 0, w1 + 0.18, 0.36, d1 + 0.18, 'stone');
+          if (f % 2 === 0) {
+            b.boxBase(0, fy + 0.48, 0, w1 + 0.06, 1.05, d1 + 0.06, 'windowGlow');
+          }
+        }
+        // Vertical aluminum mullions
+        for (let mx = -w1 / 2 + 1.0; mx <= w1 / 2 - 0.9; mx += 1.65) {
+          b.boxBase(mx, y1, d1 / 2 + 0.09, 0.14, h1, 0.18, 'aluminum');
+          b.boxBase(mx, y1, -d1 / 2 - 0.09, 0.14, h1, 0.18, 'aluminum');
+        }
+        for (let mz = -d1 / 2 + 1.0; mz <= d1 / 2 - 0.9; mz += 1.75) {
+          b.boxBase(w1 / 2 + 0.09, y1, mz, 0.18, h1, 0.14, 'aluminum');
+          b.boxBase(-w1 / 2 - 0.09, y1, mz, 0.18, h1, 0.14, 'aluminum');
+        }
+        // Corner structural ribs
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            b.boxBase(sx * (w1 / 2 + 0.05), y1, sz * (d1 / 2 + 0.05), 0.72, h1 + 0.45, 0.72, 'metal');
+          }
+        }
+
+        // Sky Garden Setback Terrace
+        b.part('Terraza sky garden');
+        const y2 = y1 + h1;
+        b.boxBase(0, y2, 0, w1 + 0.6, 0.46, d1 + 0.6, 'trim');
+        // Glass safety parapet around terrace
+        b.boxBase(0, y2 + 0.46, d1 / 2 + 0.2, w1 + 0.4, 0.95, 0.08, 'glass');
+        b.boxBase(0, y2 + 0.46, -d1 / 2 - 0.2, w1 + 0.4, 0.95, 0.08, 'glass');
+        b.boxBase(w1 / 2 + 0.2, y2 + 0.46, 0, 0.08, 0.95, d1 + 0.4, 'glass');
+        b.boxBase(-w1 / 2 - 0.2, y2 + 0.46, 0, 0.08, 0.95, d1 + 0.4, 'glass');
+        // Terrace greenery
+        for (const sx of [-1, 1]) {
+          b.treeCypress(sx * 4.8, y2 + 0.46, 3.8, 0.85);
+          b.treeCypress(sx * 4.8, y2 + 0.46, -3.8, 0.85);
+        }
+
+        // Upper Slender Shaft
+        b.part('Cuerpo superior');
+        const w2 = 8.4, d2 = 7.8, h2 = upperFloors * fH;
+        const uy = y2 + 0.46;
+        b.boxBase(0, uy, 0, w2, h2, d2, 'glassDark');
+        for (let f = 0; f < upperFloors; f++) {
+          const fy = uy + f * fH;
+          b.boxBase(0, fy, 0, w2 + 0.16, 0.32, d2 + 0.16, 'aluminum');
+          if (f % 2 === 1) {
+            b.boxBase(0, fy + 0.42, 0, w2 + 0.05, 1.05, d2 + 0.05, 'windowGlow');
+          }
+        }
+        // Accent vertical blade fin
+        b.boxBase(w2 / 2 + 0.22, uy, 0, 0.28, h2 + 2.8, 1.8, 'accent');
+        b.boxBase(-w2 / 2 - 0.22, uy, 0, 0.28, h2 + 2.8, 1.8, 'accent');
+
+        // Crown, Helipad & Spire
+        b.part('Corona, helipuerto y antena');
+        const roofY = uy + h2;
+        b.boxBase(0, roofY, 0, w2 + 0.6, 0.65, d2 + 0.6, 'metal');
+        // Glowing architectural crown band
+        b.boxBase(0, roofY + 0.55, 0, w2 + 0.68, 0.22, d2 + 0.68, 'glow');
+        // Roof deck
+        b.boxBase(0, roofY + 0.65, 0, w2 - 0.2, 0.2, d2 - 0.2, 'stone');
+        // Mechanical penthouse at back
+        b.boxBase(0, roofY + 0.85, -2.0, 4.4, 2.1, 2.6, 'wallAlt');
+        // Helipad circle + H marking in front
+        b.cylinder(0, roofY + 0.85, 1.55, 2.15, 2.15, 0.1, 16, 'asphalt');
+        b.cylinder(0, roofY + 0.91, 1.55, 1.95, 1.95, 0.05, 16, 'lineWhite');
+        b.cylinder(0, roofY + 0.94, 1.55, 1.72, 1.72, 0.04, 16, 'asphalt');
+        b.boxBase(-0.52, roofY + 0.98, 1.55, 0.22, 0.04, 1.3, 'lineWhite');
+        b.boxBase(0.52, roofY + 0.98, 1.55, 0.22, 0.04, 1.3, 'lineWhite');
+        b.boxBase(0, roofY + 0.98, 1.55, 1.1, 0.04, 0.22, 'lineWhite');
+        // Spire & aviation beacon
+        const spY = roofY + 2.95;
+        b.cylinder(0, spY, -2.0, 0.45, 0.28, 2.2, 8, 'aluminum');
+        b.cylinder(0, spY + 2.2, -2.0, 0.2, 0.05, 5.2, 8, 'aluminum');
+        b.puff(0, spY + 7.45, -2.0, 0.22, 0.22, 0.22, 6, 4, 'beacon');
+      },
+    },
+    {
+      id: 'edificio_residencial',
+      name: 'Edificio Residencial',
+      category: 'Edificio',
+      subtitle: 'Locales, toldos y balcones',
+      desc: 'Edificio urbano de apartamentos de altura media con locales comerciales en planta baja y toldos a rayas, balcones en voladizo con maceteros, cornisa clásica y terraza comunitaria con pérgola y tanque elevado.',
+      minFloors: 2, maxFloors: 10, defaultFloors: 5, floorLabel: 'Pisos',
+      defaultCam: { yaw: 0.56, pitch: 0.28, distMul: 1.5 },
+      build(b, opts) {
+        const floors = opts.floors;
+        b.scaleX = opts.proportion;
+        const w = 16.4, d = 9.4;
+        if (opts.showEnv) {
+          buildPlinth(b, 24, 18, 'sidewalk');
+          // Street strip in front
+          b.boxBase(0, 0.01, 7.2, 23.6, 0.04, 3.4, 'asphalt');
+          for (let dx = -9; dx <= 9; dx += 4.5) {
+            b.boxBase(dx, 0.05, 7.2, 2.2, 0.02, 0.16, 'lineWhite');
+          }
+          // Curb
+          b.boxBase(0, 0.01, 5.35, 23.6, 0.16, 0.3, 'stone');
+          // Lamps, trees & car
+          b.streetLamp(-9.6, 0.14, 4.9, 3.9, false);
+          b.streetLamp(9.6, 0.14, 4.9, 3.9, false);
+          b.treeDeciduous(-9.2, 0.12, -2.5, 1.0);
+          b.treeDeciduous(9.4, 0.12, -1.8, 0.9);
+          b.car(4.8, 0.05, 7.2, Math.PI / 2, 'carAmber');
+        }
+
+        const baseH = 3.55;
+        const fH = 2.65;
+        const aptFloors = floors - 1;
+        const totalH = baseH + aptFloors * fH;
+
+        b.part('Comercios planta baja');
+        // Ground commercial base
+        b.boxBase(0, 0.12, 0, w, baseH, d, 'stone');
+        // Center residential lobby entrance
+        b.boxBase(0, 0.12, d / 2 + 0.05, 2.4, 2.85, 0.2, 'woodDark');
+        b.box(0, 1.5, d / 2 + 0.14, 1.55, 2.3, 0.06, 'windowGlow');
+        b.boxBase(0, 3.05, d / 2 + 0.72, 3.0, 0.16, 1.45, 'metal');
+        // Left & right storefronts with striped awnings
+        for (const sx of [-4.8, 4.8]) {
+          b.archWindow(sx, 1.65, d / 2 + 0.03, 4.8, 2.35, { mullV: 2, frame: 'metal', glass: 'windowGlow' });
+          b.awning(sx, 3.02, d / 2 + 0.05, 5.2, 1.3, 0.78, 0);
+        }
+        // Horizontal molding above retail
+        b.boxBase(0, baseH + 0.12, 0, w + 0.38, 0.26, d + 0.38, 'trim');
+
+        // Apartment stories
+        b.part('Departamentos y balcones');
+        b.boxBase(0, baseH + 0.38, 0, w - 0.12, aptFloors * fH, d - 0.12, 'wall');
+        const colXs = [-5.8, -2.1, 2.1, 5.8];
+
+        for (let f = 0; f < aptFloors; f++) {
+          const y0 = baseH + 0.38 + f * fH;
+          if (f > 0) {
+            b.boxBase(0, y0 - 0.08, 0, w + 0.14, 0.14, d + 0.14, 'trim');
+          }
+          for (let ci = 0; ci < colXs.length; ci++) {
+            const cx = colXs[ci];
+            b.archWindow(cx, y0 + 1.3, d / 2 - 0.04, 1.65, 1.95, {
+              mullV: 1, frame: 'metal', glass: 'windowGlow', hasSill: true,
+            });
+            // Rear windows
+            b.archWindow(cx, y0 + 1.3, -d / 2 + 0.04, 1.55, 1.55, {
+              rotY: Math.PI, mullV: 1, frame: 'trim', glass: 'windowGlow', hasSill: true,
+            });
+            // Projecting balconies with alternating flower boxes
+            if ((ci === 0 || ci === 3 || (f % 2 === 0 && (ci === 1 || ci === 2)))) {
+              b.balcony(cx, y0 + 0.1, d / 2 - 0.06, 2.6, 1.15, 0, {
+                rail: 'metal', slab: 'trim', railH: 0.9,
+                planter: (ci + f) % 2 === 0, flowers: (ci + f) % 3 === 0,
+              });
+            }
+          }
+          // Side windows
+          for (const sz of [-2.2, 2.2]) {
+            b.archWindow(w / 2 - 0.04, y0 + 1.3, sz, 1.45, 1.55, {
+              rotY: Math.PI / 2, mullV: 1, frame: 'trim', glass: 'windowGlow', hasSill: true,
+            });
+            b.archWindow(-w / 2 + 0.04, y0 + 1.3, sz, 1.45, 1.55, {
+              rotY: -Math.PI / 2, mullV: 1, frame: 'trim', glass: 'windowGlow', hasSill: true,
+            });
+          }
+        }
+
+        // Cornice & Rooftop Terrace
+        b.part('Cornisa y azotea');
+        const yR = totalH + 0.38;
+        b.boxBase(0, yR, 0, w + 0.65, 0.38, d + 0.65, 'trim');
+        b.boxBase(0, yR + 0.38, 0, w + 0.25, 0.16, d + 0.25, 'stone');
+        // Parapet walls
+        b.boxBase(0, yR + 0.54, d / 2 - 0.15, w - 0.1, 0.72, 0.26, 'wallAlt');
+        b.boxBase(0, yR + 0.54, -d / 2 + 0.15, w - 0.1, 0.72, 0.26, 'wallAlt');
+        b.boxBase(-w / 2 + 0.15, yR + 0.54, 0, 0.26, 0.72, d - 0.1, 'wallAlt');
+        b.boxBase(w / 2 - 0.15, yR + 0.54, 0, 0.26, 0.72, d - 0.1, 'wallAlt');
+        // Stair/elevator bulkhead
+        b.boxBase(-4.8, yR + 0.54, -1.6, 3.2, 2.5, 3.0, 'wallAlt');
+        b.boxBase(-4.8, yR + 3.04, -1.6, 3.5, 0.18, 3.3, 'trim');
+        // Timber pergola lounge
+        for (const px of [1.4, 5.2]) {
+          for (const pz of [-2.4, 1.4]) {
+            b.boxBase(px, yR + 0.54, pz, 0.16, 2.2, 0.16, 'woodDark');
+          }
+        }
+        for (let rx = 1.2; rx <= 5.4; rx += 0.52) {
+          b.boxBase(rx, yR + 2.74, -0.5, 0.1, 0.16, 4.3, 'wood');
+        }
+        // Rooftop planter boxes
+        b.boxBase(3.3, yR + 0.54, 3.2, 4.2, 0.42, 0.75, 'terracottaPot');
+        b.shrub(2.1, yR + 0.9, 3.2, 0.6);
+        b.shrub(3.3, yR + 0.9, 3.2, 0.55);
+        b.shrub(4.5, yR + 0.9, 3.2, 0.6);
+        // Classic elevated cedar water tank
+        for (const tx of [-0.6, 0.6]) {
+          for (const tz of [-3.2, -2.0]) {
+            b.boxBase(tx, yR + 0.54, tz, 0.12, 1.4, 0.12, 'metal');
+          }
+        }
+        b.cylinder(0, yR + 1.94, -2.6, 0.88, 0.88, 1.5, 10, 'wood', false);
+        b.cylinder(0, yR + 3.44, -2.6, 0.98, 0.06, 0.65, 10, 'roof', false);
+      },
+    },
+    {
+      id: 'edificio_historico',
+      name: 'Edificio Histórico',
+      category: 'Edificio',
+      subtitle: 'Pórtico neoclásico y cúpula de cobre',
+      desc: 'Palacio municipal o biblioteca neoclásica con escalinata monumental, pórtico hexástilo de columnas, frontón triangular con medallón de reloj, balaustrada perimetral y cúpula nervada de cobre patinado con linterna.',
+      minFloors: 1, maxFloors: 3, defaultFloors: 2, floorLabel: 'Escala',
+      defaultCam: { yaw: 0.55, pitch: 0.28, distMul: 1.48 },
+      build(b, opts) {
+        const sLevel = opts.floors; // 1..3 adds subtle extra story height
+        b.scaleX = opts.proportion;
+        if (opts.showEnv) {
+          buildPlinth(b, 28, 23, 'sidewalk');
+          // Formal stone forecourt
+          b.boxBase(0, 0.01, 5.8, 18.0, 0.06, 10.6, 'stone');
+          // Formal manicured lawns & hedges
+          for (const sx of [-1, 1]) {
+            b.boxBase(sx * 11.2, 0.01, 1.2, 4.4, 0.08, 16.4, 'grass');
+            b.boxBase(sx * 11.2, 0.09, 6.2, 2.2, 0.58, 3.8, 'leaf2');
+            b.treeDeciduous(sx * 11.2, 0.08, -3.5, 1.15);
+            b.streetLamp(sx * 6.8, 0.06, 9.6, 4.1, false);
+            b.streetLamp(sx * 11.4, 0.06, 9.6, 4.1, false);
+          }
+          b.bench(-5.2, 0.06, 8.8, 0);
+          b.bench(5.2, 0.06, 8.8, 0);
+        }
+
+        const podH = 1.65;
+        const w = 20.6, d = 12.2;
+        const bodyH = 4.6 + sLevel * 1.45;
+        b.part('Escalinata y podio');
+        b.boxBase(0, 0, -1.0, w + 1.0, podH, d + 1.0, 'stone');
+        // Grand front staircase
+        for (let i = 0; i < 6; i++) {
+          const sh = podH / 6;
+          b.boxBase(0, i * sh, 6.2 + (5 - i) * 0.42, 9.8, sh, 0.48, 'trim');
+        }
+        // Stair cheek walls + bronze globes
+        for (const sx of [-1, 1]) {
+          b.boxBase(sx * 5.2, 0, 7.2, 0.72, podH * 0.72, 2.55, 'stone');
+          b.cylinder(sx * 5.2, podH * 0.72, 8.15, 0.16, 0.12, 0.55, 8, 'metal');
+          b.puff(sx * 5.2, podH * 0.72 + 0.72, 8.15, 0.28, 0.28, 0.28, 8, 5, 'glow');
+        }
+
+        b.part('Cuerpo principal y columnas');
+        // Main neoclassical block
+        b.boxBase(0, podH, -1.0, w, bodyH, d, 'wall');
+        // Subtle rusticated lower band
+        b.boxBase(0, podH, -1.0, w + 0.26, 2.1, d + 0.26, 'wallAlt');
+        // Entablature & projecting cornice
+        const topY = podH + bodyH;
+        b.boxBase(0, topY, -1.0, w + 0.95, 0.65, d + 0.95, 'trim');
+        b.boxBase(0, topY + 0.65, -1.0, w + 0.35, 0.25, d + 0.35, 'stone');
+        // Balustrade parapet
+        for (const sz of [-1, 1]) {
+          b.boxBase(0, topY + 1.55, -1.0 + sz * (d / 2), w + 0.2, 0.16, 0.28, 'trim');
+          for (let bx = -w / 2; bx <= w / 2; bx += 0.95) {
+            const isPier = Math.abs(bx) < 0.2 || Math.abs(Math.abs(bx) - 5.1) < 0.5 || Math.abs(Math.abs(bx) - w / 2) < 0.5;
+            b.boxBase(bx, topY + 0.9, -1.0 + sz * (d / 2), isPier ? 0.42 : 0.18, isPier ? 0.78 : 0.66, isPier ? 0.42 : 0.18, 'trim');
+          }
+        }
+        for (const sx of [-1, 1]) {
+          b.boxBase(sx * (w / 2), topY + 1.55, -1.0, 0.28, 0.16, d + 0.2, 'trim');
+          for (let bz = -d / 2; bz <= d / 2; bz += 1.0) {
+            b.boxBase(sx * (w / 2), topY + 0.9, -1.0 + bz, 0.2, 0.66, 0.2, 'trim');
+          }
+        }
+
+        // Hexastyle projecting portico (6 classical columns + pediment + clock)
+        b.boxBase(0, podH - 0.02, 5.75, 10.6, 0.08, 2.5, 'stone');
+        const colXs = [-4.5, -2.7, -0.9, 0.9, 2.7, 4.5];
+        for (const cx of colXs) {
+          b.boxBase(cx, podH, 6.6, 0.76, 0.35, 0.76, 'trim');
+          b.cylinder(cx, podH + 0.35, 6.6, 0.3, 0.24, bodyH - 0.75, 12, 'trim', true);
+          b.boxBase(cx, topY - 0.4, 6.6, 0.78, 0.4, 0.78, 'trim');
+        }
+        // Portico entablature + triangular pediment
+        b.boxBase(0, topY, 6.0, 10.8, 0.68, 2.4, 'trim');
+        b.gablePrism(0, topY + 0.68, 6.0, 10.7, 2.55, 2.3, 'z', 'trim', 'wallAlt', 0.28, 0.24);
+        // Clock / rosette medallion in pediment tympanum (front-facing circular disc)
+        const clkY = topY + 1.56, clkZ = 7.17;
+        const clkSegs = 16;
+        for (let i = 0; i < clkSegs; i++) {
+          const a0 = (i / clkSegs) * Math.PI * 2;
+          const a1 = ((i + 1) / clkSegs) * Math.PI * 2;
+          b.tri(
+            [0, clkY, clkZ + 0.08],
+            [Math.cos(a0) * 0.72, clkY + Math.sin(a0) * 0.72, clkZ + 0.08],
+            [Math.cos(a1) * 0.72, clkY + Math.sin(a1) * 0.72, clkZ + 0.08],
+            'gold', [0, 0, 1]
+          );
+          b.tri(
+            [0, clkY, clkZ + 0.12],
+            [Math.cos(a0) * 0.56, clkY + Math.sin(a0) * 0.56, clkZ + 0.12],
+            [Math.cos(a1) * 0.56, clkY + Math.sin(a1) * 0.56, clkZ + 0.12],
+            'trim', [0, 0, 1]
+          );
+        }
+        b.box(0, clkY + 0.14, clkZ + 0.16, 0.07, 0.34, 0.05, 'metal');
+        b.box(0.13, clkY, clkZ + 0.16, 0.28, 0.07, 0.05, 'metal');
+
+        // Grand recessed double bronze doors
+        b.boxBase(0, podH, 5.12, 2.8, 3.65, 0.2, 'woodDark');
+        b.boxBase(-0.7, podH + 0.1, 5.2, 1.2, 3.3, 0.12, 'metal');
+        b.boxBase(0.7, podH + 0.1, 5.2, 1.2, 3.3, 0.12, 'metal');
+        b.box(0, podH + 3.85, 5.16, 3.4, 0.28, 0.32, 'trim');
+
+        // Symmetrical arched-style windows with pilasters
+        const winXs = [-8.4, -6.2, 6.2, 8.4];
+        for (const wx of winXs) {
+          b.archWindow(wx, podH + bodyH * 0.56, 5.12, 1.35, bodyH * 0.54, {
+            mullV: 1, mullH: 2, frame: 'trim', glass: 'windowGlow', hasSill: true, hasLintel: true,
+          });
+          b.archWindow(wx, podH + bodyH * 0.56, -7.12, 1.35, bodyH * 0.54, {
+            rotY: Math.PI, mullV: 1, mullH: 2, frame: 'trim', glass: 'windowGlow', hasSill: true, hasLintel: true,
+          });
+          // Vertical pilasters framing bays
+          b.boxBase(wx - 1.05, podH, 5.16, 0.36, bodyH, 0.24, 'trim');
+          b.boxBase(wx + 1.05, podH, 5.16, 0.36, bodyH, 0.24, 'trim');
+        }
+        // Rear center windows
+        for (const wx of [-3.4, 0, 3.4]) {
+          b.archWindow(wx, podH + bodyH * 0.56, -7.12, 1.45, bodyH * 0.54, {
+            rotY: Math.PI, mullV: 1, mullH: 2, frame: 'trim', glass: 'windowGlow', hasSill: true, hasLintel: true,
+          });
+        }
+        // Side facade windows
+        for (const wz of [-4.2, -1.0, 2.2]) {
+          b.archWindow(w / 2 + 0.02, podH + bodyH * 0.56, wz, 1.35, bodyH * 0.54, {
+            rotY: Math.PI / 2, mullV: 1, mullH: 2, frame: 'trim', glass: 'windowGlow', hasSill: true, hasLintel: true,
+          });
+          b.archWindow(-w / 2 - 0.02, podH + bodyH * 0.56, wz, 1.35, bodyH * 0.54, {
+            rotY: -Math.PI / 2, mullV: 1, mullH: 2, frame: 'trim', glass: 'windowGlow', hasSill: true, hasLintel: true,
+          });
+        }
+
+        // Central Copper-Patina Dome + Drum + Lantern + Finial
+        b.part('Cúpula y linterna');
+        const drumY = topY + 0.9;
+        const cz = -1.0;
+        b.boxBase(0, drumY, cz, 8.8, 1.4, 8.8, 'wallAlt');
+        b.cylinder(0, drumY + 1.35, cz, 4.15, 4.0, 2.55, 16, 'wall', true);
+        // Drum cornice ring
+        b.cylinder(0, drumY + 3.85, cz, 4.45, 4.35, 0.36, 16, 'trim', true);
+        // Drum engaged colonnettes & clerestory windows
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const aWin = a + Math.PI / 8;
+          b.cylinder(Math.cos(a) * 4.2, drumY + 1.4, cz + Math.sin(a) * 4.2, 0.2, 0.17, 2.45, 8, 'trim', true);
+          b.box(Math.cos(aWin) * 4.0, drumY + 2.6, cz + Math.sin(aWin) * 4.0, 0.58, 1.35, 0.58, 'windowGlow');
+        }
+        // Copper patina dome
+        b.dome(0, drumY + 4.18, cz, 4.1, 3.85, 4.1, 20, 10, 'dome', true);
+        // Smooth curved geodesic meridian ribs hugging the copper dome
+        const ribBaseY = drumY + 4.18, rxD = 4.1, ryD = 3.85;
+        const ribSegs = 10;
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          const tx = -sa, tz = ca; // horizontal tangent perpendicular to meridian
+          const hw = 0.085;
+          for (let s = 0; s < ribSegs; s++) {
+            const p0 = (s / ribSegs) * (Math.PI * 0.45);
+            const p1 = ((s + 1) / ribSegs) * (Math.PI * 0.45);
+            const r0 = Math.cos(p0) * (rxD + 0.01), y0 = ribBaseY + Math.sin(p0) * (ryD + 0.01);
+            const r1 = Math.cos(p1) * (rxD + 0.01), y1 = ribBaseY + Math.sin(p1) * (ryD + 0.01);
+            const ro0 = Math.cos(p0) * (rxD + 0.095), yo0 = ribBaseY + Math.sin(p0) * (ryD + 0.095);
+            const ro1 = Math.cos(p1) * (rxD + 0.095), yo1 = ribBaseY + Math.sin(p1) * (ryD + 0.095);
+
+            const il0 = [ca * r0 - tx * hw, y0, cz + sa * r0 - tz * hw];
+            const ir0 = [ca * r0 + tx * hw, y0, cz + sa * r0 + tz * hw];
+            const il1 = [ca * r1 - tx * hw, y1, cz + sa * r1 - tz * hw];
+            const ir1 = [ca * r1 + tx * hw, y1, cz + sa * r1 + tz * hw];
+
+            const ol0 = [ca * ro0 - tx * hw * 0.85, yo0, cz + sa * ro0 - tz * hw * 0.85];
+            const or0 = [ca * ro0 + tx * hw * 0.85, yo0, cz + sa * ro0 + tz * hw * 0.85];
+            const ol1 = [ca * ro1 - tx * hw * 0.85, yo1, cz + sa * ro1 - tz * hw * 0.85];
+            const or1 = [ca * ro1 + tx * hw * 0.85, yo1, cz + sa * ro1 + tz * hw * 0.85];
+
+            const nOut = V3.norm([ca * Math.cos((p0+p1)*0.5), Math.sin((p0+p1)*0.5), sa * Math.cos((p0+p1)*0.5)]);
+            b.quad(ol0, or0, or1, ol1, 'gold', nOut);
+            b.quad(il0, ol0, ol1, il1, 'gold', [-tx, 0, -tz]);
+            b.quad(or0, ir0, ir1, or1, 'gold', [tx, 0, tz]);
+          }
+        }
+        // Cupola lantern & spire
+        const lanY = drumY + 7.8;
+        b.cylinder(0, lanY, cz, 0.92, 0.92, 1.45, 10, 'trim', true);
+        b.cylinder(0, lanY + 0.25, cz, 0.72, 0.72, 0.95, 10, 'glow', true);
+        b.dome(0, lanY + 1.42, cz, 0.98, 0.9, 0.98, 10, 6, 'dome', true);
+        b.cylinder(0, lanY + 2.3, cz, 0.08, 0.03, 1.75, 6, 'gold', true);
+        b.puff(0, lanY + 2.48, cz, 0.2, 0.2, 0.2, 6, 4, 'gold');
+      },
+    },
+    {
+      id: 'manzana_urbana',
+      name: 'Manzana Urbana',
+      category: 'Escena',
+      subtitle: 'Mini ciudad con plaza, torres y casas',
+      desc: 'Escena arquitectónica completa que combina una torre corporativa, un edificio residencial con toldos, dos casas (moderna y clásica), parque central con fuente, avenidas con pasos peatonales, luminarias y vehículos.',
+      minFloors: 1, maxFloors: 3, defaultFloors: 2, floorLabel: 'Densidad',
+      defaultCam: { yaw: 0.74, pitch: 0.44, distMul: 1.42 },
+      build(b, opts) {
+        const dens = opts.floors;
+        b.scaleX = opts.proportion;
+
+        b.part('Vías y aceras');
+        const S = 38;
+        b.boxBase(0, -1.1, 0, S + 0.8, 0.95, S + 0.8, 'plinth');
+        // Asphalt base
+        b.boxBase(0, -0.15, 0, S, 0.15, S, 'asphalt');
+        // Perimeter sidewalks forming an inner block (26×26)
+        b.boxBase(0, 0, 0, 27.6, 0.18, 27.6, 'sidewalk');
+        // Crosswalk stripes on outer avenues
+        for (let i = -3; i <= 3; i++) {
+          b.boxBase(i * 0.75, 0.01, 15.6, 0.42, 0.02, 2.2, 'lineWhite');
+          b.boxBase(i * 0.75, 0.01, -15.6, 0.42, 0.02, 2.2, 'lineWhite');
+          b.boxBase(15.6, 0.01, i * 0.75, 2.2, 0.02, 0.42, 'lineWhite');
+          b.boxBase(-15.6, 0.01, i * 0.75, 2.2, 0.02, 0.42, 'lineWhite');
+        }
+        // Dashed road markings
+        for (let d = -12; d <= 12; d += 4) {
+          if (Math.abs(d) > 3) {
+            b.boxBase(d, 0.01, 16.5, 1.8, 0.02, 0.14, 'lineWhite');
+            b.boxBase(d, 0.01, -16.5, 1.8, 0.02, 0.14, 'lineWhite');
+            b.boxBase(16.5, 0.01, d, 0.14, 0.02, 1.8, 'lineWhite');
+            b.boxBase(-16.5, 0.01, d, 0.14, 0.02, 1.8, 'lineWhite');
+          }
+        }
+
+        // Inner Park Plaza (center-front)
+        b.part('Parque central');
+        b.boxBase(0, 0.18, 6.2, 10.6, 0.06, 11.2, 'grass');
+        b.boxBase(0, 0.2, 6.2, 2.2, 0.06, 11.2, 'stone');
+        b.boxBase(0, 0.2, 6.2, 10.6, 0.06, 2.2, 'stone');
+        b.cylinder(0, 0.22, 6.2, 2.1, 2.1, 0.3, 14, 'trim');
+        b.cylinder(0, 0.36, 6.2, 1.75, 1.75, 0.18, 14, 'water');
+        b.cylinder(0, 0.38, 6.2, 0.35, 0.18, 0.65, 8, 'aluminum');
+        b.treeDeciduous(-3.2, 0.22, 9.2, 0.78);
+        b.treeDeciduous(3.2, 0.22, 9.2, 0.82);
+        b.treeDeciduous(-3.2, 0.22, 3.0, 0.72);
+        b.treeDeciduous(3.2, 0.22, 3.0, 0.75);
+        b.bench(-2.6, 0.24, 6.2, Math.PI / 2);
+        b.bench(2.6, 0.24, 6.2, -Math.PI / 2);
+
+        // North-West: Compact Corporate Tower
+        b.part('Torre noroeste');
+        b.pushTransform(-7.8, 0.18, -7.2, 0);
+        const tH = 12 + dens * 5.2;
+        b.boxBase(0, 0, 0, 8.2, 2.6, 8.2, 'stone');
+        b.boxBase(0, 2.6, 0, 7.2, tH, 7.2, 'glassDark');
+        for (let y = 2.6; y < 2.6 + tH; y += 1.9) {
+          b.boxBase(0, y, 0, 7.36, 0.26, 7.36, 'aluminum');
+          if (Math.round(y) % 2 === 0) b.boxBase(0, y + 0.38, 0, 7.26, 0.9, 7.26, 'windowGlow');
+        }
+        b.boxBase(0, 2.6 + tH, 0, 7.6, 0.45, 7.6, 'metal');
+        b.boxBase(0, 3.05 + tH, 0, 7.65, 0.18, 7.65, 'glow');
+        b.cylinder(1.4, 3.2 + tH, -1.2, 0.16, 0.05, 4.2, 6, 'aluminum');
+        b.puff(1.4, 7.45 + tH, -1.2, 0.18, 0.18, 0.18, 6, 4, 'beacon');
+        b.popTransform();
+
+        // North-East: Mid-rise Apartment Building with Awnings
+        b.part('Edificio noreste');
+        b.pushTransform(7.2, 0.18, -7.6, 0);
+        const aH = 6.2 + dens * 2.4;
+        b.boxBase(0, 0, 0, 10.2, 2.6, 7.4, 'stone');
+        b.awning(-2.6, 2.3, 3.72, 3.8, 1.0, 0.55, 0);
+        b.awning(2.6, 2.3, 3.72, 3.8, 1.0, 0.55, 0);
+        b.boxBase(0, 2.6, 0, 10.0, aH, 7.2, 'wallAlt');
+        b.boxBase(0, 2.6 + aH, 0, 10.5, 0.34, 7.7, 'trim');
+        for (let y = 3.1; y < 2.1 + aH; y += 2.2) {
+          for (const wx of [-3.4, 0, 3.4]) {
+            b.archWindow(wx, y + 0.7, 3.62, 1.25, 1.35, { mullV: 1, frame: 'trim', glass: 'windowGlow' });
+            b.boxBase(wx, y - 0.1, 4.05, 1.8, 0.12, 0.85, 'trim');
+            b.boxBase(wx, y + 0.02, 4.44, 1.8, 0.55, 0.06, 'metal');
+          }
+        }
+        b.popTransform();
+
+        // South-West: Mini Modern House with pool
+        b.part('Casa moderna');
+        b.pushTransform(-9.2, 0.18, 6.8, Math.PI / 2);
+        b.boxBase(0, 0, 0, 7.4, 2.4, 5.2, 'wall');
+        b.boxBase(-0.6, 2.4, 0.6, 8.2, 2.5, 5.6, 'wood');
+        b.boxBase(-0.6, 4.9, 0.6, 8.5, 0.25, 5.9, 'trim');
+        b.box(1.5, 1.2, 2.62, 3.2, 2.0, 0.1, 'windowGlow');
+        b.box(1.2, 3.65, 3.42, 3.6, 1.8, 0.1, 'windowGlow');
+        b.boxBase(2.6, 0, 4.2, 3.6, 0.14, 2.2, 'trim');
+        b.boxBase(2.6, 0.04, 4.2, 3.1, 0.12, 1.75, 'water');
+        b.popTransform();
+
+        // South-East: Mini Classic House
+        b.part('Casa clásica');
+        b.pushTransform(9.2, 0.18, 6.8, -Math.PI / 2);
+        b.boxBase(0, 0, 0, 7.2, 4.2, 5.8, 'wall');
+        b.gablePrism(0, 4.2, 0, 7.2, 2.4, 5.8, 'x', 'tileRoof', 'wallAlt', 0.4, 0.18);
+        b.boxBase(-1.8, 4.6, -1.0, 0.85, 2.2, 0.85, 'brick');
+        b.boxBase(0, 0, 3.3, 4.8, 2.2, 0.14, 'trim');
+        b.hipRoof(0, 2.2, 3.35, 5.2, 1.5, 3.8, 0.2, 0.6, 'tileRoof');
+        for (const wx of [-1.9, 1.9]) {
+          b.archWindow(wx, 1.2, 2.92, 1.05, 1.2, { frame: 'trim', glass: 'windowGlow', shutters: 'accent' });
+          b.archWindow(wx, 3.2, 2.92, 1.05, 1.2, { frame: 'trim', glass: 'windowGlow', shutters: 'accent' });
+        }
+        b.popTransform();
+
+        // Secondary corner building (if density == 3 add taller annex)
+        if (dens >= 2) {
+          b.pushTransform(0.2, 0.18, -7.6, 0);
+          const cH = 4.6 + (dens === 3 ? 3.2 : 0);
+          b.boxBase(0, 0, 0, 4.6, cH, 6.8, 'brick');
+          b.boxBase(0, cH, 0, 4.9, 0.28, 7.1, 'trim');
+          for (let y = 1.4; y < cH - 0.8; y += 2.0) {
+            b.archWindow(-1.1, y, 3.42, 1.0, 1.25, { frame: 'trim', glass: 'windowGlow' });
+            b.archWindow(1.1, y, 3.42, 1.0, 1.25, { frame: 'trim', glass: 'windowGlow' });
+          }
+          b.popTransform();
+        }
+
+        // Streetlamps around the block
+        b.part('Iluminación y autos');
+        for (const lx of [-12.8, 0, 12.8]) {
+          b.streetLamp(lx, 0.18, 12.8, 3.5, true);
+          b.streetLamp(lx, 0.18, -12.8, 3.5, true);
+        }
+        // Stylized vehicles on perimeter avenues
+        b.car(-8.2, 0, 16.0, Math.PI / 2, 'carRed');
+        b.car(7.6, 0, 16.9, -Math.PI / 2, 'carWhite');
+        b.car(16.2, 0, -5.5, 0, 'carBlue');
+        b.car(-16.2, 0, 4.2, Math.PI, 'carAmber');
+      },
+    },
+  ];
+
+
+  // =========================================================================
+  // 5. LIGHTING PRESETS
+  // =========================================================================
+  const LIGHT_PRESETS = {
+    day: {
+      label: 'Día claro',
+      skyTop: [0.43, 0.67, 0.92],
+      skyBot: [0.88, 0.94, 0.99],
+      sunColor: [1.0, 0.97, 0.9],
+      sunIntensity: 1.08,
+      sunElev: 0.72,
+      hemiSky: [0.68, 0.8, 0.96],
+      hemiGnd: [0.42, 0.4, 0.36],
+      hemiIntensity: 0.56,
+      nightGlow: 0.0,
+      fogColor: [0.85, 0.91, 0.97],
+      edgeColor: [0.14, 0.18, 0.24, 0.42],
+    },
+    sunset: {
+      label: 'Atardecer',
+      skyTop: [0.24, 0.26, 0.52],
+      skyBot: [0.96, 0.61, 0.42],
+      sunColor: [1.0, 0.68, 0.42],
+      sunIntensity: 1.15,
+      sunElev: 0.3,
+      hemiSky: [0.68, 0.48, 0.62],
+      hemiGnd: [0.34, 0.25, 0.22],
+      hemiIntensity: 0.48,
+      nightGlow: 0.58,
+      fogColor: [0.88, 0.62, 0.5],
+      edgeColor: [0.16, 0.11, 0.14, 0.42],
+    },
+    night: {
+      label: 'Noche',
+      skyTop: [0.04, 0.07, 0.16],
+      skyBot: [0.11, 0.17, 0.3],
+      sunColor: [0.55, 0.7, 0.95],
+      sunIntensity: 0.36,
+      sunElev: 0.68,
+      hemiSky: [0.18, 0.25, 0.4],
+      hemiGnd: [0.08, 0.09, 0.12],
+      hemiIntensity: 0.32,
+      nightGlow: 1.0,
+      fogColor: [0.08, 0.12, 0.22],
+      edgeColor: [0.35, 0.5, 0.7, 0.24],
+    },
+    studio: {
+      label: 'Estudio',
+      skyTop: [0.91, 0.93, 0.95],
+      skyBot: [0.82, 0.85, 0.88],
+      darkSkyTop: [0.12, 0.14, 0.17],
+      darkSkyBot: [0.08, 0.09, 0.11],
+      sunColor: [1.0, 0.98, 0.95],
+      sunIntensity: 0.95,
+      sunElev: 0.78,
+      hemiSky: [0.82, 0.85, 0.9],
+      hemiGnd: [0.45, 0.45, 0.45],
+      hemiIntensity: 0.58,
+      nightGlow: 0.08,
+      fogColor: [0.85, 0.87, 0.9],
+      edgeColor: [0.12, 0.14, 0.18, 0.38],
+    },
+  };
+
+  // =========================================================================
+  // 6. EXPORTERS: GLB (glTF 2.0 binary), OBJ, MTL, & Uncompressed ZIP
+  // =========================================================================
+  function buildGLB(model, name) {
+    const binParts = [];
+    let byteOffset = 0;
+    const align4 = () => {
+      const rem = byteOffset % 4;
+      if (rem !== 0) {
+        const pad = 4 - rem;
+        binParts.push(new Uint8Array(pad));
+        byteOffset += pad;
+      }
+    };
+
+    const bufferViews = [];
+    const accessors = [];
+    const materials = [];
+    const primitives = [];
+
+    for (const batch of model.batches) {
+      const m = batch.mat;
+      const matIdx = materials.length;
+      const gltfMat = {
+        name: m.name,
+        pbrMetallicRoughness: {
+          baseColorFactor: [m.color[0], m.color[1], m.color[2], m.alpha],
+          metallicFactor: m.metalness,
+          roughnessFactor: m.roughness,
+        },
+        doubleSided: m.isGlass || m.isWater,
+      };
+      if (m.alpha < 0.999) gltfMat.alphaMode = 'BLEND';
+      if (m.isGlow) {
+        gltfMat.emissiveFactor = [
+          m.emissive[0] * 0.9,
+          m.emissive[1] * 0.9,
+          m.emissive[2] * 0.9,
+        ];
+      }
+      materials.push(gltfMat);
+
+      const pos = batch.positions;
+      const norm = batch.normals;
+      const vertCount = pos.length / 3;
+
+      let minP = [Infinity, Infinity, Infinity], maxP = [-Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < pos.length; i += 3) {
+        if (pos[i] < minP[0]) minP[0] = pos[i]; if (pos[i] > maxP[0]) maxP[0] = pos[i];
+        if (pos[i+1] < minP[1]) minP[1] = pos[i+1]; if (pos[i+1] > maxP[1]) maxP[1] = pos[i+1];
+        if (pos[i+2] < minP[2]) minP[2] = pos[i+2]; if (pos[i+2] > maxP[2]) maxP[2] = pos[i+2];
+      }
+
+      // Positions buffer view
+      align4();
+      const posBytes = new Uint8Array(pos.buffer, pos.byteOffset, pos.byteLength);
+      const posViewIdx = bufferViews.length;
+      bufferViews.push({ buffer: 0, byteOffset, byteLength: posBytes.byteLength, target: 34962 });
+      binParts.push(posBytes);
+      byteOffset += posBytes.byteLength;
+      const posAccIdx = accessors.length;
+      accessors.push({
+        bufferView: posViewIdx, componentType: 5126, count: vertCount, type: 'VEC3', min: minP, max: maxP,
+      });
+
+      // Normals buffer view
+      align4();
+      const normBytes = new Uint8Array(norm.buffer, norm.byteOffset, norm.byteLength);
+      const normViewIdx = bufferViews.length;
+      bufferViews.push({ buffer: 0, byteOffset, byteLength: normBytes.byteLength, target: 34962 });
+      binParts.push(normBytes);
+      byteOffset += normBytes.byteLength;
+      const normAccIdx = accessors.length;
+      accessors.push({
+        bufferView: normViewIdx, componentType: 5126, count: vertCount, type: 'VEC3',
+      });
+
+      primitives.push({
+        attributes: { POSITION: posAccIdx, NORMAL: normAccIdx },
+        material: matIdx,
+        mode: 4,
+      });
+    }
+
+    align4();
+    const binLen = byteOffset;
+    const gltf = {
+      asset: { version: '2.0', generator: 'Estudio 3D Arquitectura' },
+      scene: 0,
+      scenes: [{ name, nodes: [0] }],
+      nodes: [{ name, mesh: 0 }],
+      meshes: [{ name, primitives }],
+      materials,
+      accessors,
+      bufferViews,
+      buffers: [{ byteLength: binLen }],
+    };
+
+    const enc = new TextEncoder();
+    const jsonRaw = enc.encode(JSON.stringify(gltf));
+    const jsonPad = (4 - (jsonRaw.length % 4)) % 4;
+    const jsonLen = jsonRaw.length + jsonPad;
+
+    const totalLen = 12 + 8 + jsonLen + 8 + binLen;
+    const out = new Uint8Array(totalLen);
+    const dv = new DataView(out.buffer);
+
+    // GLB Header
+    dv.setUint32(0, 0x46546c67, true); // 'glTF'
+    dv.setUint32(4, 2, true);
+    dv.setUint32(8, totalLen, true);
+
+    // JSON Chunk
+    dv.setUint32(12, jsonLen, true);
+    dv.setUint32(16, 0x4e4f534a, true); // 'JSON'
+    out.set(jsonRaw, 20);
+    for (let i = 0; i < jsonPad; i++) out[20 + jsonRaw.length + i] = 0x20;
+
+    // BIN Chunk
+    const binHeaderOff = 20 + jsonLen;
+    dv.setUint32(binHeaderOff, binLen, true);
+    dv.setUint32(binHeaderOff + 4, 0x004e4942, true); // 'BIN\0'
+    let cursor = binHeaderOff + 8;
+    for (const part of binParts) {
+      out.set(part, cursor);
+      cursor += part.byteLength;
+    }
+    return out;
+  }
+
+  function buildOBJandMTL(model, baseName) {
+    const f4 = (n) => n.toFixed(4);
+    const mtl = [`# Materiales generados por Estudio 3D Arquitectura`];
+    const obj = [
+      `# Modelo 3D: ${baseName}`,
+      `# Triángulos: ${model.stats.tris}`,
+      `mtllib ${baseName}.mtl`,
+      '',
+    ];
+    let vIdx = 1;
+    for (const batch of model.batches) {
+      const m = batch.mat;
+      mtl.push(`newmtl ${m.name}`);
+      mtl.push(`Kd ${f4(m.color[0])} ${f4(m.color[1])} ${f4(m.color[2])}`);
+      mtl.push(`Ka 0.15 0.15 0.15`);
+      const spec = m.isGlass || m.metalness > 0.3 ? 0.65 : 0.12;
+      mtl.push(`Ks ${f4(spec)} ${f4(spec)} ${f4(spec)}`);
+      mtl.push(`Ns ${Math.round((1 - m.roughness) * 180 + 10)}`);
+      mtl.push(`d ${f4(m.alpha)}`);
+      if (m.isGlow) mtl.push(`Ke ${f4(m.emissive[0])} ${f4(m.emissive[1])} ${f4(m.emissive[2])}`);
+      mtl.push('');
+
+      obj.push(`o ${m.name}`);
+      obj.push(`usemtl ${m.name}`);
+      const pos = batch.positions, norm = batch.normals;
+      for (let i = 0; i < pos.length; i += 3) {
+        obj.push(`v ${f4(pos[i])} ${f4(pos[i+1])} ${f4(pos[i+2])}`);
+      }
+      for (let i = 0; i < norm.length; i += 3) {
+        obj.push(`vn ${f4(norm[i])} ${f4(norm[i+1])} ${f4(norm[i+2])}`);
+      }
+      for (let i = 0; i < pos.length / 9; i++) {
+        const a = vIdx + i * 3, b = a + 1, c = a + 2;
+        obj.push(`f ${a}//${a} ${b}//${b} ${c}//${c}`);
+      }
+      vIdx += pos.length / 3;
+      obj.push('');
+    }
+    return { obj: obj.join('\n'), mtl: mtl.join('\n') };
+  }
+
+  // Minimal uncompressed ZIP (STORE) for single-click OBJ+MTL bundle
+  function crc32(bytes) {
+    let c = -1;
+    for (let i = 0; i < bytes.length; i++) {
+      c = (c >>> 8) ^ crcTable[(c ^ bytes[i]) & 0xff];
+    }
+    return (c ^ -1) >>> 0;
+  }
+  const crcTable = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let j = 0; j < 8; j++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    crcTable[i] = c >>> 0;
+  }
+
+  function buildZip(files) {
+    const enc = new TextEncoder();
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+    for (const f of files) {
+      const nameBytes = enc.encode(f.name);
+      const data = typeof f.content === 'string' ? enc.encode(f.content) : f.content;
+      const crc = crc32(data);
+      const lfh = new Uint8Array(30 + nameBytes.length);
+      const lv = new DataView(lfh.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(8, 0, true); // STORE
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, data.length, true);
+      lv.setUint32(22, data.length, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lfh.set(nameBytes, 30);
+      localParts.push(lfh, data);
+
+      const cdh = new Uint8Array(46 + nameBytes.length);
+      const cv = new DataView(cdh.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, data.length, true);
+      cv.setUint32(24, data.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint32(42, offset, true);
+      cdh.set(nameBytes, 46);
+      centralParts.push(cdh);
+
+      offset += lfh.length + data.length;
+    }
+    const cdSize = centralParts.reduce((a, b) => a + b.length, 0);
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, files.length, true);
+    ev.setUint16(10, files.length, true);
+    ev.setUint32(12, cdSize, true);
+    ev.setUint32(16, offset, true);
+
+    const total = offset + cdSize + 22;
+    const out = new Uint8Array(total);
+    let p = 0;
+    for (const part of [...localParts, ...centralParts, eocd]) {
+      out.set(part, p);
+      p += part.length;
+    }
+    return out;
+  }
+
+  function downloadBytes(bytes, filename, mime) {
+    const blob = new Blob([bytes], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // Expose pure builders on window for automated verification if needed
+  window.__ARCH_MODELS__ = { MODEL_DEFS, PALETTES, createMaterialLibrary, MeshBuilder, buildGLB, buildOBJandMTL };
+
+  // =========================================================================
+  // 7. WEBGL RENDERER (with RGBA-packed PCF Shadow Map + Edge Lines)
+  // =========================================================================
+  const canvas = document.getElementById('viewport');
+  let gl = null;
+  let useCanvas2D = false;
+  let ctx2d = null;
+
+  try {
+    gl = canvas.getContext('webgl', { antialias: true, preserveDrawingBuffer: true, alpha: false }) ||
+         canvas.getContext('experimental-webgl', { antialias: true, preserveDrawingBuffer: true, alpha: false });
+  } catch (e) { gl = null; }
+
+  if (!gl) {
+    useCanvas2D = true;
+    ctx2d = canvas.getContext('2d');
+    document.getElementById('engine-badge').textContent = 'Canvas 2D';
+  }
+
+  function compileShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error('Shader error:', gl.getShaderInfoLog(s));
+      throw new Error(gl.getShaderInfoLog(s));
+    }
+    return s;
+  }
+
+  function makeProgram(vsSrc, fsSrc) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(p));
+    }
+    return p;
+  }
+
+  const GL_STATE = {};
+  if (gl) {
+    // 1. Background gradient shader
+    GL_STATE.bgProg = makeProgram(`
+      attribute vec2 aPos;
+      varying vec2 vUv;
+      void main() {
+        vUv = aPos * 0.5 + 0.5;
+        gl_Position = vec4(aPos, 0.9999, 1.0);
+      }
+    `, `
+      precision mediump float;
+      varying vec2 vUv;
+      uniform vec3 uTop;
+      uniform vec3 uBot;
+      uniform float uBlueprint;
+      void main() {
+        float t = smoothstep(0.0, 1.0, vUv.y);
+        vec3 col = mix(uBot, uTop, t);
+        if (uBlueprint > 0.5) {
+          vec2 g = abs(fract(vUv * vec2(26.0, 16.0) - 0.5) - 0.5) / 0.03;
+          float line = 1.0 - min(min(g.x, g.y), 1.0);
+          col = mix(col, vec3(0.24, 0.56, 0.82), line * 0.16);
+        }
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `);
+    GL_STATE.bgQuad = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, GL_STATE.bgQuad);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+
+    // 2. Shadow depth pass shader (RGBA packing for universal WebGL 1 compatibility)
+    GL_STATE.shProg = makeProgram(`
+      attribute vec3 aPos;
+      uniform mat4 uLightVP;
+      void main() {
+        gl_Position = uLightVP * vec4(aPos, 1.0);
+      }
+    `, `
+      precision highp float;
+      vec4 packDepth(float d) {
+        const vec4 bitShift = vec4(16777216.0, 65536.0, 256.0, 1.0);
+        const vec4 bitMask  = vec4(0.0, 1.0/256.0, 1.0/256.0, 1.0/256.0);
+        vec4 res = fract(d * bitShift);
+        res -= res.xxyz * bitMask;
+        return res;
+      }
+      void main() {
+        gl_FragColor = packDepth(gl_FragCoord.z);
+      }
+    `);
+
+    // 3. Main Architectural Lit Shader (Hemisphere + Sun + Specular + Fresnel + 3x3 PCF Shadows + Emissive + Water shimmer)
+    GL_STATE.litProg = makeProgram(`
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      uniform mat4 uVP;
+      uniform mat4 uLightVP;
+      varying vec3 vPos;
+      varying vec3 vNorm;
+      varying vec4 vLightPos;
+      void main() {
+        vPos = aPos;
+        vNorm = aNorm;
+        vLightPos = uLightVP * vec4(aPos, 1.0);
+        gl_Position = uVP * vec4(aPos, 1.0);
+      }
+    `, `
+      precision highp float;
+      varying vec3 vPos;
+      varying vec3 vNorm;
+      varying vec4 vLightPos;
+
+      uniform vec3 uCamPos;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunColor;
+      uniform float uSunIntensity;
+      uniform vec3 uHemiSky;
+      uniform vec3 uHemiGnd;
+      uniform float uHemiIntensity;
+      uniform vec3 uBaseColor;
+      uniform float uAlpha;
+      uniform float uRoughness;
+      uniform float uMetalness;
+      uniform vec3 uEmissive;
+      uniform float uNightGlow;
+      uniform float uIsGlass;
+      uniform float uIsWater;
+      uniform float uIsGlow;
+      uniform float uUseShadows;
+      uniform float uTime;
+      uniform float uMode; // 0=solid, 1=clay, 2=wire, 3=blueprint
+      uniform sampler2D uShadowMap;
+      uniform vec2 uShadowTexel;
+      uniform vec3 uFogColor;
+      uniform vec3 uSkyTop;
+
+      float unpackDepth(vec4 c) {
+        const vec4 bitShift = vec4(1.0/16777216.0, 1.0/65536.0, 1.0/256.0, 1.0);
+        return dot(c, bitShift);
+      }
+
+      float calcShadow(vec3 n) {
+        if (uUseShadows < 0.5) return 1.0;
+        vec3 proj = vLightPos.xyz / vLightPos.w;
+        proj = proj * 0.5 + 0.5;
+        if (proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0 || proj.z > 1.0) return 1.0;
+        float ndl = max(dot(n, uSunDir), 0.0);
+        float bias = max(0.0028 * (1.0 - ndl), 0.0008);
+        float sh = 0.0;
+        for (int x = -1; x <= 1; x++) {
+          for (int y = -1; y <= 1; y++) {
+            float d = unpackDepth(texture2D(uShadowMap, proj.xy + vec2(float(x), float(y)) * uShadowTexel));
+            sh += (proj.z - bias <= d) ? 1.0 : 0.24;
+          }
+        }
+        return sh / 9.0;
+      }
+
+      void main() {
+        vec3 N = normalize(vNorm);
+        vec3 V = normalize(uCamPos - vPos);
+        vec3 albedo = uBaseColor;
+        float rough = uRoughness;
+        float alpha = uAlpha;
+
+        if (uMode > 0.5 && uMode < 1.5) {
+          albedo = vec3(0.92, 0.90, 0.87);
+          rough = 0.88;
+          alpha = (uIsGlass > 0.5 || uIsWater > 0.5) ? 0.55 : 1.0;
+        } else if (uMode > 2.5) {
+          gl_FragColor = vec4(0.08, 0.25, 0.44, 0.92);
+          return;
+        }
+
+        if (uIsWater > 0.5 && uMode < 0.5) {
+          float w = sin(vPos.x * 3.1 + uTime * 2.2) * cos(vPos.z * 2.7 - uTime * 1.8) * 0.06;
+          N = normalize(N + vec3(w, 0.0, w * 0.8));
+        }
+
+        float NdotL = max(dot(N, uSunDir), 0.0);
+        float shadow = calcShadow(N);
+        float hemiFactor = N.y * 0.5 + 0.5;
+        vec3 ambient = mix(uHemiGnd, uHemiSky, hemiFactor) * uHemiIntensity;
+
+        // Subtle rim light to read architectural silhouette
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+        vec3 rim = uSkyTop * fresnel * (uIsGlass > 0.5 ? 0.45 : 0.08);
+
+        // Specular Blinn-Phong
+        vec3 H = normalize(uSunDir + V);
+        float shin = mix(140.0, 12.0, rough);
+        float specStr = mix(0.18, 0.85, max(uMetalness, uIsGlass + uIsWater));
+        float spec = pow(max(dot(N, H), 0.0), shin) * specStr * NdotL * shadow;
+
+        vec3 lit = albedo * (ambient + uSunColor * NdotL * uSunIntensity * shadow) + uSunColor * spec + rim;
+
+        if (uMode < 0.5) {
+          if (uIsGlass > 0.5) {
+            lit = mix(lit, uSkyTop * 1.05, 0.22 + fresnel * 0.35);
+            // Warm interior glow at dusk/night
+            float pattern = fract(sin(floor(vPos.x * 0.9) * 12.9898 + floor(vPos.y * 0.7) * 78.233) * 43758.5453);
+            float windowLit = step(0.28, pattern);
+            lit += uEmissive * uNightGlow * (0.38 + 0.62 * windowLit) * 1.25;
+          }
+          if (uIsGlow > 0.5) {
+            lit = mix(albedo * 0.95, uEmissive * 1.35 + vec3(0.25), max(0.35, uNightGlow));
+          }
+        }
+
+        // Gentle atmospheric distance blend
+        float dist = length(uCamPos - vPos);
+        float fog = clamp((dist - 48.0) / 85.0, 0.0, 0.22);
+        lit = mix(lit, uFogColor, fog);
+
+        if (uMode > 1.5 && uMode < 2.5) alpha = 0.22;
+        gl_FragColor = vec4(lit, alpha);
+      }
+    `);
+
+    // 4. Crisp Architectural Edge Line shader
+    GL_STATE.lineProg = makeProgram(`
+      attribute vec3 aPos;
+      uniform mat4 uVP;
+      void main() {
+        gl_Position = uVP * vec4(aPos, 1.0);
+        gl_Position.z -= 0.0005 * gl_Position.w;
+      }
+    `, `
+      precision mediump float;
+      uniform vec4 uColor;
+      void main() {
+        gl_FragColor = uColor;
+      }
+    `);
+
+    // Shadow Map Framebuffer (1024×1024)
+    GL_STATE.shadowSize = 1024;
+    GL_STATE.shadowFBO = gl.createFramebuffer();
+    GL_STATE.shadowTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, GL_STATE.shadowTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, GL_STATE.shadowSize, GL_STATE.shadowSize, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    GL_STATE.shadowRB = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, GL_STATE.shadowRB);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, GL_STATE.shadowSize, GL_STATE.shadowSize);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, GL_STATE.shadowFBO);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, GL_STATE.shadowTex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, GL_STATE.shadowRB);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+  }
+
+  let gpuModel = null;
+  function uploadModelToGPU(model) {
+    if (!gl) return;
+    if (gpuModel) {
+      for (const b of gpuModel.batches) {
+        gl.deleteBuffer(b.posBuf);
+        gl.deleteBuffer(b.normBuf);
+      }
+      if (gpuModel.creaseBuf) gl.deleteBuffer(gpuModel.creaseBuf);
+      if (gpuModel.wireBuf) gl.deleteBuffer(gpuModel.wireBuf);
+    }
+    const batches = model.batches.map(b => {
+      const posBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, b.positions, gl.STATIC_DRAW);
+      const normBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, b.normals, gl.STATIC_DRAW);
+      return { ...b, posBuf, normBuf };
+    });
+    const creaseBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, creaseBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, model.creaseEdges, gl.STATIC_DRAW);
+
+    const wireBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, wireBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, model.wireEdges, gl.STATIC_DRAW);
+
+    gpuModel = {
+      batches,
+      creaseBuf, creaseCount: model.creaseEdges.length / 3,
+      wireBuf, wireCount: model.wireEdges.length / 3,
+      stats: model.stats,
+    };
+  }
+
+  // =========================================================================
+  // 8. APP STATE, CAMERA & INTERACTION
+  // =========================================================================
+  const state = {
+    modelId: 'casa_moderna',
+    floors: 2,
+    proportion: 1.0,
+    palette: 'natural',
+    showEnv: true,
+    showEdges: true,
+    showShadows: true,
+    lighting: 'day',
+    renderMode: 'solid', // solid | clay | wire | blueprint
+    sunAzimuth: 42,
+    autoRotate: true,
+    activeCam: 'iso',
+  };
+
+  let currentModel = null;
+  const cam = {
+    yaw: 0.72, pitch: 0.36, dist: 34, target: [0, 3, 0],
+    tYaw: 0.72, tPitch: 0.36, tDist: 34, tTarget: [0, 3, 0],
+  };
+
+  function getActiveModelDef() {
+    return MODEL_DEFS.find(m => m.id === state.modelId) || MODEL_DEFS[0];
+  }
+
+  function applyCameraPreset(preset, instant = false) {
+    state.activeCam = preset;
+    const def = getActiveModelDef();
+    const s = currentModel.stats;
+    const r = Math.max(8, s.radius);
+    const baseTarget = [s.center[0], s.center[1] * 0.85, s.center[2]];
+    let yaw = def.defaultCam.yaw, pitch = def.defaultCam.pitch, dist = r * 2.15 * def.defaultCam.distMul;
+    let tgt = baseTarget;
+
+    if (preset === 'front') { yaw = 0; pitch = 0.14; dist = r * 2.35; }
+    else if (preset === 'corner') { yaw = -0.82; pitch = 0.28; dist = r * 2.1; }
+    else if (preset === 'top') { yaw = 0; pitch = 1.44; dist = r * 2.45; }
+    else if (preset === 'street') {
+      yaw = 0.38; pitch = 0.08; dist = r * 1.45;
+      tgt = [s.center[0], Math.min(4.2, s.center[1] * 0.65), s.center[2]];
+    }
+    cam.tYaw = yaw; cam.tPitch = pitch; cam.tDist = dist; cam.tTarget = tgt;
+    if (instant) {
+      cam.yaw = yaw; cam.pitch = pitch; cam.dist = dist; cam.target = [...tgt];
+    }
+    updatePresetButtons();
+  }
+
+  function rebuildModel(refitCam = false) {
+    const def = getActiveModelDef();
+    const mats = createMaterialLibrary(state.palette);
+    const builder = new MeshBuilder(mats);
+    def.build(builder, {
+      floors: state.floors,
+      proportion: state.proportion,
+      showEnv: state.showEnv,
+    });
+    currentModel = builder.finalize();
+    uploadModelToGPU(currentModel);
+    updateHUD();
+    if (refitCam) applyCameraPreset(state.activeCam, false);
+  }
+
+  function isLightTheme() {
+    if (document.documentElement.classList.contains('light')) return true;
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--background').trim();
+    if (bg.startsWith('#')) {
+      const rgb = hexToRgb(bg.length === 4 ? '#' + bg[1]+bg[1]+bg[2]+bg[2]+bg[3]+bg[3] : bg);
+      return (rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114) > 0.5;
+    }
+    return false;
+  }
+
+  // ---- Main Render Function ----
+  let startTime = performance.now();
+  let lastFrame = startTime;
+
+  function resizeCanvas() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+  }
+
+  function renderFrame(now) {
+    resizeCanvas();
+    const dt = Math.min(0.05, (now - lastFrame) * 0.001);
+    lastFrame = now;
+    const t = (now - startTime) * 0.001;
+
+    if (state.autoRotate && !drag.active) {
+      cam.tYaw += dt * 0.2;
+    }
+    const damp = 1 - Math.exp(-dt * 9);
+    cam.yaw += (cam.tYaw - cam.yaw) * damp;
+    cam.pitch += (cam.tPitch - cam.pitch) * damp;
+    cam.dist += (cam.tDist - cam.dist) * damp;
+    for (let i = 0; i < 3; i++) cam.target[i] += (cam.tTarget[i] - cam.target[i]) * damp;
+
+    const eye = [
+      cam.target[0] + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist,
+      cam.target[1] + Math.sin(cam.pitch) * cam.dist,
+      cam.target[2] + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist,
+    ];
+
+    const preset = LIGHT_PRESETS[state.lighting];
+    let skyTop = preset.skyTop, skyBot = preset.skyBot, fogCol = preset.fogColor;
+    if (state.lighting === 'studio' && !isLightTheme() && preset.darkSkyTop) {
+      skyTop = preset.darkSkyTop; skyBot = preset.darkSkyBot; fogCol = preset.darkSkyBot;
+    }
+    if (state.renderMode === 'blueprint') {
+      skyTop = [0.05, 0.17, 0.34]; skyBot = [0.08, 0.23, 0.43];
+    }
+
+    const az = (state.sunAzimuth * Math.PI) / 180;
+    const el = preset.sunElev;
+    const sunDir = V3.norm([Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)]);
+
+    if (useCanvas2D) {
+      renderCanvas2D(eye, skyTop, skyBot, sunDir, preset);
+    } else {
+      renderWebGL(eye, skyTop, skyBot, fogCol, sunDir, preset, t);
+    }
+    requestAnimationFrame(renderFrame);
+  }
+
+  function renderWebGL(eye, skyTop, skyBot, fogCol, sunDir, preset, t) {
+    if (!gpuModel) return;
+    const w = canvas.width, h = canvas.height;
+    const s = gpuModel.stats;
+    const r = Math.max(8, s.radius);
+    const lightEye = V3.add(s.center, V3.scale(sunDir, r * 2.2));
+    const lightV = M4.lookAt(lightEye, s.center, [0, 1, 0]);
+    const orthoR = r * 1.18;
+    const lightP = M4.ortho(-orthoR, orthoR, -orthoR, orthoR, r * 0.2, r * 5.0);
+    const lightVP = M4.mul(lightP, lightV);
+
+    const modeInt = { solid: 0, clay: 1, wire: 2, blueprint: 3 }[state.renderMode];
+    const useShadows = state.showShadows && modeInt <= 1;
+
+    // ---- PASS 1: Shadow Map ----
+    if (useShadows) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, GL_STATE.shadowFBO);
+      gl.viewport(0, 0, GL_STATE.shadowSize, GL_STATE.shadowSize);
+      gl.clearColor(1, 1, 1, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(gl.BACK);
+
+      const sp = GL_STATE.shProg;
+      gl.useProgram(sp);
+      gl.uniformMatrix4fv(gl.getUniformLocation(sp, 'uLightVP'), false, lightVP);
+      const aPos = gl.getAttribLocation(sp, 'aPos');
+      gl.enableVertexAttribArray(aPos);
+
+      for (const b of gpuModel.batches) {
+        if (!b.mat.castShadow) continue;
+        gl.bindBuffer(gl.ARRAY_BUFFER, b.posBuf);
+        gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, b.vertCount);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+
+    // ---- PASS 2: Main Viewport ----
+    gl.viewport(0, 0, w, h);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    // Draw Sky / Studio Gradient Quad
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.disable(gl.CULL_FACE);
+    const bp = GL_STATE.bgProg;
+    gl.useProgram(bp);
+    gl.uniform3fv(gl.getUniformLocation(bp, 'uTop'), skyTop);
+    gl.uniform3fv(gl.getUniformLocation(bp, 'uBot'), skyBot);
+    gl.uniform1f(gl.getUniformLocation(bp, 'uBlueprint'), modeInt === 3 ? 1 : 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, GL_STATE.bgQuad);
+    const bgPos = gl.getAttribLocation(bp, 'aPos');
+    gl.enableVertexAttribArray(bgPos);
+    gl.vertexAttribPointer(bgPos, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    // Camera matrices
+    const proj = M4.perspective((40 * Math.PI) / 180, w / h, 0.5, Math.max(220, r * 14));
+    const view = M4.lookAt(eye, cam.target, [0, 1, 0]);
+    const vp = M4.mul(proj, view);
+
+    // Draw 3D Meshes
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+
+    const lp = GL_STATE.litProg;
+    gl.useProgram(lp);
+    gl.uniformMatrix4fv(gl.getUniformLocation(lp, 'uVP'), false, vp);
+    gl.uniformMatrix4fv(gl.getUniformLocation(lp, 'uLightVP'), false, lightVP);
+    gl.uniform3fv(gl.getUniformLocation(lp, 'uCamPos'), eye);
+    gl.uniform3fv(gl.getUniformLocation(lp, 'uSunDir'), sunDir);
+    gl.uniform3fv(gl.getUniformLocation(lp, 'uSunColor'), preset.sunColor);
+    gl.uniform1f(gl.getUniformLocation(lp, 'uSunIntensity'), preset.sunIntensity);
+    gl.uniform3fv(gl.getUniformLocation(lp, 'uHemiSky'), preset.hemiSky);
+    gl.uniform3fv(gl.getUniformLocation(lp, 'uHemiGnd'), preset.hemiGnd);
+    gl.uniform1f(gl.getUniformLocation(lp, 'uHemiIntensity'), preset.hemiIntensity);
+    gl.uniform1f(gl.getUniformLocation(lp, 'uNightGlow'), preset.nightGlow);
+    gl.uniform1f(gl.getUniformLocation(lp, 'uUseShadows'), useShadows ? 1 : 0);
+    gl.uniform1f(gl.getUniformLocation(lp, 'uTime'), t);
+    gl.uniform1f(gl.getUniformLocation(lp, 'uMode'), modeInt);
+    gl.uniform3fv(gl.getUniformLocation(lp, 'uFogColor'), fogCol);
+    gl.uniform3fv(gl.getUniformLocation(lp, 'uSkyTop'), skyTop);
+    gl.uniform2f(gl.getUniformLocation(lp, 'uShadowTexel'), 1 / GL_STATE.shadowSize, 1 / GL_STATE.shadowSize);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, GL_STATE.shadowTex);
+    gl.uniform1i(gl.getUniformLocation(lp, 'uShadowMap'), 0);
+
+    const aPos = gl.getAttribLocation(lp, 'aPos');
+    const aNorm = gl.getAttribLocation(lp, 'aNorm');
+    gl.enableVertexAttribArray(aPos);
+    gl.enableVertexAttribArray(aNorm);
+
+    const drawBatch = (b) => {
+      const m = b.mat;
+      gl.uniform3fv(gl.getUniformLocation(lp, 'uBaseColor'), m.color);
+      gl.uniform1f(gl.getUniformLocation(lp, 'uAlpha'), m.alpha);
+      gl.uniform1f(gl.getUniformLocation(lp, 'uRoughness'), m.roughness);
+      gl.uniform1f(gl.getUniformLocation(lp, 'uMetalness'), m.metalness);
+      gl.uniform3fv(gl.getUniformLocation(lp, 'uEmissive'), m.emissive);
+      gl.uniform1f(gl.getUniformLocation(lp, 'uIsGlass'), m.isGlass ? 1 : 0);
+      gl.uniform1f(gl.getUniformLocation(lp, 'uIsWater'), m.isWater ? 1 : 0);
+      gl.uniform1f(gl.getUniformLocation(lp, 'uIsGlow'), m.isGlow ? 1 : 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, b.posBuf);
+      gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, b.normBuf);
+      gl.vertexAttribPointer(aNorm, 3, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, b.vertCount);
+    };
+
+    const opaque = gpuModel.batches.filter(b => b.mat.alpha >= 0.99);
+    const trans = gpuModel.batches.filter(b => b.mat.alpha < 0.99);
+
+    if (modeInt === 2) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(true);
+      for (const b of gpuModel.batches) drawBatch(b);
+    } else {
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+      for (const b of opaque) drawBatch(b);
+
+      if (trans.length) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+        for (const b of trans) drawBatch(b);
+        gl.depthMask(true);
+      }
+    }
+
+    // ---- PASS 3: Architectural Edges / Wireframe ----
+    if (state.showEdges || modeInt === 2 || modeInt === 3) {
+      const ep = GL_STATE.lineProg;
+      gl.useProgram(ep);
+      gl.uniformMatrix4fv(gl.getUniformLocation(ep, 'uVP'), false, vp);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      const ePos = gl.getAttribLocation(ep, 'aPos');
+      gl.enableVertexAttribArray(ePos);
+
+      if (modeInt === 2) {
+        gl.uniform4f(gl.getUniformLocation(ep, 'uColor'), 0.22, 0.72, 0.95, 0.58);
+        gl.bindBuffer(gl.ARRAY_BUFFER, gpuModel.wireBuf);
+        gl.vertexAttribPointer(ePos, 3, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.LINES, 0, gpuModel.wireCount);
+      } else if (modeInt === 3) {
+        gl.uniform4f(gl.getUniformLocation(ep, 'uColor'), 0.56, 0.87, 1.0, 0.92);
+        gl.bindBuffer(gl.ARRAY_BUFFER, gpuModel.creaseBuf);
+        gl.vertexAttribPointer(ePos, 3, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.LINES, 0, gpuModel.creaseCount);
+      } else {
+        const ec = modeInt === 1 ? [0.16, 0.16, 0.18, 0.34] : preset.edgeColor;
+        gl.uniform4fv(gl.getUniformLocation(ep, 'uColor'), ec);
+        gl.bindBuffer(gl.ARRAY_BUFFER, gpuModel.creaseBuf);
+        gl.vertexAttribPointer(ePos, 3, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.LINES, 0, gpuModel.creaseCount);
+      }
+      gl.disable(gl.BLEND);
+    }
+  }
+
+  // Fallback Canvas 2D painter's algorithm renderer if WebGL isn't available
+  function renderCanvas2D(eye, skyTop, skyBot, sunDir, preset) {
+    if (!ctx2d || !currentModel) return;
+    const w = canvas.width, h = canvas.height;
+    const grad = ctx2d.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, rgbToHex(skyTop));
+    grad.addColorStop(1, rgbToHex(skyBot));
+    ctx2d.fillStyle = grad;
+    ctx2d.fillRect(0, 0, w, h);
+
+    const r = Math.max(8, currentModel.stats.radius);
+    const proj = M4.perspective((40 * Math.PI) / 180, w / h, 0.5, r * 14);
+    const view = M4.lookAt(eye, cam.target, [0, 1, 0]);
+    const vp = M4.mul(proj, view);
+
+    const tris = [];
+    for (const b of currentModel.batches) {
+      const p = b.positions, n = b.normals, m = b.mat;
+      for (let i = 0; i < p.length; i += 9) {
+        const a = [p[i], p[i+1], p[i+2]], c = [p[i+3], p[i+4], p[i+5]], d = [p[i+6], p[i+7], p[i+8]];
+        const fn = [n[i], n[i+1], n[i+2]];
+        const mid = [(a[0]+c[0]+d[0])/3, (a[1]+c[1]+d[1])/3, (a[2]+c[2]+d[2])/3];
+        if (V3.dot(fn, V3.sub(eye, mid)) <= 0 && !m.isGlass) continue;
+        const pa = M4.transformPoint(vp, a), pc = M4.transformPoint(vp, c), pd = M4.transformPoint(vp, d);
+        const depth = (pa[2] + pc[2] + pd[2]) / 3;
+        const ndl = Math.max(0, V3.dot(fn, sunDir));
+        const col = state.renderMode === 'clay' ? [0.92, 0.9, 0.87] : m.color;
+        const lit = tint(col, 0.42 + ndl * 0.62);
+        tris.push({
+          depth,
+          pts: [
+            [(pa[0]*0.5+0.5)*w, (0.5-pa[1]*0.5)*h],
+            [(pc[0]*0.5+0.5)*w, (0.5-pc[1]*0.5)*h],
+            [(pd[0]*0.5+0.5)*w, (0.5-pd[1]*0.5)*h],
+          ],
+          fill: `rgba(${Math.round(lit[0]*255)},${Math.round(lit[1]*255)},${Math.round(lit[2]*255)},${m.alpha})`,
+        });
+      }
+    }
+    tris.sort((a, b) => b.depth - a.depth);
+    for (const tr of tris) {
+      ctx2d.beginPath();
+      ctx2d.moveTo(tr.pts[0][0], tr.pts[0][1]);
+      ctx2d.lineTo(tr.pts[1][0], tr.pts[1][1]);
+      ctx2d.lineTo(tr.pts[2][0], tr.pts[2][1]);
+      ctx2d.closePath();
+      if (state.renderMode !== 'wire') { ctx2d.fillStyle = tr.fill; ctx2d.fill(); }
+      if (state.showEdges || state.renderMode === 'wire') {
+        ctx2d.strokeStyle = 'rgba(20,30,45,0.22)';
+        ctx2d.lineWidth = 0.7;
+        ctx2d.stroke();
+      }
+    }
+  }
+
+  // ---- Orbit / Pan / Zoom Controls ----
+  const drag = { active: false, pan: false, x: 0, y: 0, pinchDist: 0 };
+  const pointers = new Map();
+
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      drag.active = true;
+      drag.pan = e.shiftKey || e.button === 2 || e.button === 1;
+      drag.x = e.clientX; drag.y = e.clientY;
+    } else if (pointers.size === 2) {
+      const pts = Array.from(pointers.values());
+      drag.pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) {
+      const pts = Array.from(pointers.values());
+      const nd = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (drag.pinchDist > 0) {
+        const ratio = drag.pinchDist / Math.max(1, nd);
+        cam.tDist = Math.max(8, Math.min(130, cam.tDist * ratio));
+      }
+      drag.pinchDist = nd;
+      return;
+    }
+    if (!drag.active) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    drag.x = e.clientX; drag.y = e.clientY;
+    if (drag.pan) {
+      const right = [Math.cos(cam.yaw), 0, -Math.sin(cam.yaw)];
+      const panS = cam.dist * 0.0014;
+      cam.tTarget = [
+        cam.tTarget[0] - right[0] * dx * panS,
+        Math.max(0, cam.tTarget[1] + dy * panS),
+        cam.tTarget[2] - right[2] * dx * panS,
+      ];
+    } else {
+      cam.tYaw -= dx * 0.0068;
+      cam.tPitch = Math.max(0.03, Math.min(1.52, cam.tPitch + dy * 0.006));
+    }
+  });
+
+  const endPtr = (e) => {
+    pointers.delete(e.pointerId);
+    if (pointers.size === 0) { drag.active = false; drag.pinchDist = 0; }
+  };
+  canvas.addEventListener('pointerup', endPtr);
+  canvas.addEventListener('pointercancel', endPtr);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = Math.exp(e.deltaY * 0.0011);
+    cam.tDist = Math.max(8, Math.min(135, cam.tDist * factor));
+  }, { passive: false });
+  canvas.addEventListener('dblclick', () => applyCameraPreset('iso', false));
+
+  // =========================================================================
+  // 9. UI BINDING & RENDERING
+  // =========================================================================
+  const elDesktopList = document.getElementById('desktop-model-list');
+  const elMobileList = document.getElementById('mobile-model-list');
+  const elSwatches = document.getElementById('palette-swatches');
+  const sliderFloors = document.getElementById('slider-floors');
+  const sliderProp = document.getElementById('slider-proportion');
+  const sliderSun = document.getElementById('slider-sun');
+  const toastEl = document.getElementById('toast');
+  let toastTimer = null;
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.style.opacity = '1';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastEl.style.opacity = '0'; }, 2400);
+  }
+
+  function renderModelLists() {
+    const groups = ['Casa', 'Edificio', 'Escena'];
+    elDesktopList.innerHTML = '';
+    elMobileList.innerHTML = '';
+
+    for (const grp of groups) {
+      const items = MODEL_DEFS.filter(m => m.category === grp);
+      const wrap = document.createElement('div');
+      wrap.className = 'space-y-1';
+      wrap.innerHTML = `<div class="px-2 pt-1 text-xs font-medium text-[var(--muted-foreground)]">${grp === 'Casa' ? 'Casas' : grp === 'Edificio' ? 'Edificios' : 'Conjunto'}</div>`;
+
+      for (const m of items) {
+        const active = m.id === state.modelId;
+        const btn = document.createElement('button');
+        btn.className = `w-full text-left px-2.5 py-2 rounded-lg border transition cursor-pointer ${
+          active
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent shadow-sm'
+            : 'bg-transparent text-[var(--foreground)] border-transparent hover:bg-[var(--secondary)]'
+        }`;
+        btn.innerHTML = `
+          <div class="text-xs font-semibold leading-tight">${m.name}</div>
+          <div class="text-xs mt-0.5 truncate ${active ? 'opacity-85' : 'text-[var(--muted-foreground)]'}">${m.subtitle}</div>
+        `;
+        btn.onclick = () => selectModel(m.id);
+        wrap.appendChild(btn);
+
+        // Mobile pill
+        const pill = document.createElement('button');
+        pill.className = `px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer ${
+          active
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
+            : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--border)]'
+        }`;
+        pill.textContent = m.name;
+        pill.onclick = () => selectModel(m.id);
+        elMobileList.appendChild(pill);
+      }
+      elDesktopList.appendChild(wrap);
+    }
+  }
+
+  function renderPaletteSwatches() {
+    elSwatches.innerHTML = '';
+    for (const [key, pal] of Object.entries(PALETTES)) {
+      const btn = document.createElement('button');
+      const active = key === state.palette;
+      btn.title = pal.label;
+      btn.className = `h-9 rounded-lg overflow-hidden flex flex-col border-2 transition cursor-pointer ${
+        active ? 'border-[var(--primary)] scale-105' : 'border-[var(--border)] hover:opacity-90'
+      }`;
+      btn.innerHTML = `
+        <span class="flex-1 w-full" style="background:${pal.swatches[0]}"></span>
+        <span class="flex h-3 w-full">
+          <span class="flex-1" style="background:${pal.swatches[1]}"></span>
+          <span class="flex-1" style="background:${pal.swatches[2]}"></span>
+        </span>
+      `;
+      btn.onclick = () => {
+        state.palette = key;
+        document.getElementById('val-palette').textContent = pal.label;
+        renderPaletteSwatches();
+        rebuildModel(false);
+      };
+      elSwatches.appendChild(btn);
+    }
+  }
+
+  function selectModel(id) {
+    state.modelId = id;
+    const def = getActiveModelDef();
+    state.floors = def.defaultFloors;
+    sliderFloors.min = def.minFloors;
+    sliderFloors.max = def.maxFloors;
+    sliderFloors.value = def.defaultFloors;
+    document.getElementById('label-floors').textContent = def.floorLabel;
+    updateFloorLabel();
+    renderModelLists();
+    rebuildModel(false);
+    applyCameraPreset('iso', false);
+  }
+
+  function updateFloorLabel() {
+    const def = getActiveModelDef();
+    const v = state.floors;
+    if (def.id === 'casa_aframe' || def.id === 'edificio_historico') {
+      document.getElementById('val-floors').textContent = v === 1 ? 'Compacta' : v === 2 ? 'Estándar' : 'Alta';
+    } else if (def.id === 'manzana_urbana') {
+      document.getElementById('val-floors').textContent = v === 1 ? 'Baja' : v === 2 ? 'Media' : 'Alta';
+    } else {
+      document.getElementById('val-floors').textContent = `${v} ${v === 1 ? 'piso' : 'pisos'}`;
+    }
+  }
+
+  function updateHUD() {
+    const def = getActiveModelDef();
+    const s = currentModel.stats;
+    document.getElementById('hud-category').textContent = def.category;
+    document.getElementById('hud-name').textContent = def.name;
+    document.getElementById('hud-dims').textContent = `${s.size[0].toFixed(1)} × ${s.size[2].toFixed(1)} × ${s.size[1].toFixed(1)} m`;
+    document.getElementById('hud-tris').textContent = s.tris.toLocaleString('es-MX');
+    document.getElementById('hud-verts').textContent = s.verts.toLocaleString('es-MX');
+
+    document.getElementById('info-desc').textContent = def.desc;
+    document.getElementById('info-tris').textContent = s.tris.toLocaleString('es-MX');
+    document.getElementById('info-mats').textContent = s.materials;
+    document.getElementById('info-footprint').textContent = `${s.size[0].toFixed(0)} × ${s.size[2].toFixed(0)} m`;
+    document.getElementById('info-height').textContent = `${s.size[1].toFixed(1)} m`;
+
+    const matList = document.getElementById('info-mat-list');
+    matList.innerHTML = '';
+    const seen = new Set();
+    for (const b of currentModel.batches) {
+      if (seen.has(b.mat.label)) continue;
+      seen.add(b.mat.label);
+      const chip = document.createElement('span');
+      chip.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs bg-[var(--background)] border border-[var(--border)]';
+      chip.innerHTML = `<span class="w-2.5 h-2.5 rounded-full border border-black/15" style="background:${rgbToHex(b.mat.color)}"></span>${b.mat.label}`;
+      matList.appendChild(chip);
+    }
+  }
+
+  function updatePresetButtons() {
+    document.querySelectorAll('#camera-presets button').forEach(btn => {
+      const on = btn.dataset.cam === state.activeCam;
+      btn.className = `px-2.5 py-1 rounded-full text-xs font-medium transition cursor-pointer ${
+        on ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--foreground)] hover:bg-[var(--secondary)]'
+      }`;
+    });
+  }
+
+  function updateToggleGroup(selector, activeVal, attr) {
+    document.querySelectorAll(selector).forEach(btn => {
+      const on = btn.dataset[attr] === activeVal;
+      btn.className = `px-2.5 py-1.5 rounded-md text-xs font-medium border transition cursor-pointer ${
+        on
+          ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
+          : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:opacity-85'
+      }`;
+    });
+  }
+
+  function updateRotateBtn() {
+    const b = document.getElementById('btn-autorotate');
+    if (state.autoRotate) {
+      b.classList.add('text-[var(--primary)]');
+    } else {
+      b.classList.remove('text-[var(--primary)]');
+    }
+  }
+
+  // Controls Event Wiring
+  sliderFloors.addEventListener('input', () => {
+    state.floors = parseInt(sliderFloors.value, 10);
+    updateFloorLabel();
+    rebuildModel(false);
+  });
+  sliderProp.addEventListener('input', () => {
+    state.proportion = parseInt(sliderProp.value, 10) / 100;
+    document.getElementById('val-proportion').textContent = `${sliderProp.value}%`;
+    rebuildModel(false);
+  });
+  sliderSun.addEventListener('input', () => {
+    state.sunAzimuth = parseInt(sliderSun.value, 10);
+    document.getElementById('val-sun').textContent = `${state.sunAzimuth}°`;
+  });
+
+  document.getElementById('chk-env').addEventListener('change', (e) => {
+    state.showEnv = e.target.checked;
+    rebuildModel(false);
+  });
+  document.getElementById('chk-edges').addEventListener('change', (e) => {
+    state.showEdges = e.target.checked;
+  });
+  document.getElementById('chk-shadows').addEventListener('change', (e) => {
+    state.showShadows = e.target.checked;
+  });
+
+  document.querySelectorAll('#camera-presets button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.autoRotate = false;
+      updateRotateBtn();
+      applyCameraPreset(btn.dataset.cam, false);
+    });
+  });
+
+  document.querySelectorAll('#lighting-modes button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.lighting = btn.dataset.light;
+      updateToggleGroup('#lighting-modes button', state.lighting, 'light');
+    });
+  });
+
+  document.querySelectorAll('#render-modes button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.renderMode = btn.dataset.mode;
+      updateToggleGroup('#render-modes button', state.renderMode, 'mode');
+    });
+  });
+
+  document.getElementById('btn-autorotate').addEventListener('click', () => {
+    state.autoRotate = !state.autoRotate;
+    updateRotateBtn();
+  });
+
+  document.getElementById('btn-toggle-panel').addEventListener('click', () => {
+    document.getElementById('inspector-panel').classList.toggle('lg:hidden');
+  });
+
+  document.getElementById('btn-randomize').addEventListener('click', () => {
+    const def = getActiveModelDef();
+    const pKeys = Object.keys(PALETTES);
+    state.palette = pKeys[Math.floor(Math.random() * pKeys.length)];
+    document.getElementById('val-palette').textContent = PALETTES[state.palette].label;
+    state.floors = def.minFloors + Math.floor(Math.random() * (def.maxFloors - def.minFloors + 1));
+    sliderFloors.value = state.floors;
+    const props = [85, 95, 100, 105, 115];
+    const pVal = props[Math.floor(Math.random() * props.length)];
+    state.proportion = pVal / 100;
+    sliderProp.value = pVal;
+    document.getElementById('val-proportion').textContent = `${pVal}%`;
+    updateFloorLabel();
+    renderPaletteSwatches();
+    rebuildModel(false);
+    showToast('Nueva variación generada');
+  });
+
+  // Mobile Tabs
+  document.querySelectorAll('.mob-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      const target = tab.dataset.tab;
+      document.querySelectorAll('.mob-tab').forEach(t => {
+        const on = t.dataset.tab === target;
+        t.classList.toggle('border-[var(--primary)]', on);
+        t.classList.toggle('text-[var(--foreground)]', on);
+        t.classList.toggle('border-transparent', !on);
+        t.classList.toggle('text-[var(--muted-foreground)]', !on);
+      });
+      document.querySelectorAll('[data-section]').forEach(sec => {
+        if (window.innerWidth < 1024) {
+          sec.classList.toggle('hidden', sec.dataset.section !== target);
+        } else {
+          sec.classList.remove('hidden');
+        }
+      });
+    });
+  });
+
+  // Export Buttons
+  document.getElementById('btn-export-glb').addEventListener('click', () => {
+    const name = `${state.modelId}_${state.palette}`;
+    const bytes = buildGLB(currentModel, name);
+    downloadBytes(bytes, `${name}.glb`, 'model/gltf-binary');
+    showToast(`Descargado ${name}.glb`);
+  });
+
+  document.getElementById('btn-export-obj').addEventListener('click', () => {
+    const name = `${state.modelId}_${state.palette}`;
+    const { obj, mtl } = buildOBJandMTL(currentModel, name);
+    const zip = buildZip([
+      { name: `${name}.obj`, content: obj },
+      { name: `${name}.mtl`, content: mtl },
+    ]);
+    downloadBytes(zip, `${name}_obj_mtl.zip`, 'application/zip');
+    showToast(`Descargado ${name}_obj_mtl.zip`);
+  });
+
+  document.getElementById('btn-export-obj-single').addEventListener('click', () => {
+    const name = `${state.modelId}_${state.palette}`;
+    const { obj } = buildOBJandMTL(currentModel, name);
+    downloadBytes(new TextEncoder().encode(obj), `${name}.obj`, 'text/plain;charset=utf-8');
+    showToast(`Descargado ${name}.obj`);
+  });
+
+  document.getElementById('btn-export-mtl-single').addEventListener('click', () => {
+    const name = `${state.modelId}_${state.palette}`;
+    const { mtl } = buildOBJandMTL(currentModel, name);
+    downloadBytes(new TextEncoder().encode(mtl), `${name}.mtl`, 'text/plain;charset=utf-8');
+    showToast(`Descargado ${name}.mtl`);
+  });
+
+  document.getElementById('btn-export-png').addEventListener('click', () => {
+    const url = canvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${state.modelId}_${state.lighting}.png`;
+    a.click();
+    showToast('Captura PNG guardada');
+  });
+
+  window.addEventListener('themechange', () => {
+    // Frame loop automatically picks up live theme changes
+  });
+
+  window.addEventListener('resize', () => {
+    if (window.innerWidth >= 1024) {
+      document.querySelectorAll('[data-section]').forEach(sec => sec.classList.remove('hidden'));
+    }
+  });
+
+  // Boot!
+  renderModelLists();
+  renderPaletteSwatches();
+  updateToggleGroup('#lighting-modes button', state.lighting, 'light');
+  updateToggleGroup('#render-modes button', state.renderMode, 'mode');
+  updateRotateBtn();
+  updateFloorLabel();
+  rebuildModel(false);
+  applyCameraPreset('iso', true);
+  requestAnimationFrame(renderFrame);
+})();
+</script>
+</body>
+</html>
